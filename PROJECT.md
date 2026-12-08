@@ -461,6 +461,38 @@ isn't Obsidian itself.
 - `[x]` **(16) Vertical sort: rank completed items lower** — *(2026-10-24, 0.2.4)*
   finished branches (completed, nothing open downstream) sink to the bottom of
   their lane; a completed step feeding open work stays on its chain.
+- `[ ]` **Resizing the sidebar changes the graph's zoom** — *(feedback
+  2026-12-08)* dragging a sidebar moves the zoom percentage (and the diagram's
+  size) with no zoom input. Cause, from reading the code: in `DependencyGraph`,
+  `scale = fitScale * userZoom` and `fitScale` follows the viewport width via a
+  `ResizeObserver`. Likely fix: hold the effective scale across resizes, and
+  re-fit only on first open and on the reset button.
+- `[ ]` **Graph content shows through on the far side of the lane headers** —
+  *(feedback 2026-12-08)* cards and edges panned behind the sticky project
+  headers reappear to their left. Likely cause, from the code and not
+  reproduced: `.tt-graph-scroll` has 20px side padding and the headers stick
+  inside it, leaving an uncovered strip at the left edge. Fix: make the headers
+  (or a backing) reach the container's edge.
+- `[ ]` **Recenter button + project jumper** — *(feedback 2026-12-08)* the
+  dependency graph needs a recenter button, and a jumper at the top left above
+  the lane headers that scrolls to a chosen project's lane. **Not a filter:**
+  every lane stays visible. To confirm: what "recenter" returns to (suggested:
+  top left at fit width). The existing percentage button only resets zoom.
+  Build the dropdown on `menuPopover`; check phone width.
+- `[ ]` **Pack undated Future cards onto one row per lane** — *(feedback
+  2026-12-08)* independent cards stair-step diagonally, one per row and column,
+  which wastes lane height. Where there's no date, arrange a lane's Future items
+  side by side on the same row, unless dates give a reason not to. Assumed:
+  applies to cards with no explicit or projected date; cards in a dependency
+  chain keep their chain layout. Consider the same for other undated
+  independent cards.
+- `[ ]` **Click "Hold upstream" to focus the cause** — *(feedback 2026-12-08)*
+  clicking the badge should pan to and highlight the card that's actually
+  holding things up (`ImpedimentState.causes` already names it, skipping
+  intermediate cards). Assumed: same for Blocked / Future upstream; with several
+  causes, offer a pick or cycle through them; a cause hidden by filters or the
+  completed toggle needs a fallback (open its detail). Badge needs its own tap
+  target on touch. Share the pan-to-card code with the project jumper.
 - `[ ]` **GP2 residue** ⚖ (minor) — Blocked/Cycle count pills hide at zero; if
   Taylor prefers them always visible it's a two-line revert.
 - `[x]` Timeline blank with a single lane; Gantt pinned name column; graph
@@ -478,6 +510,142 @@ isn't Obsidian itself.
 
 ### Feedback items
 
+**Suggested working order for the 2026-12-08 feedback** (proposed, not
+committed to; graph items are listed under Graph polish above, the server idea
+under section F):
+
+1. **Quick fixes, one patch release:** "Blocked by" on completed dependencies,
+   Low priority colour, sidebar-resize zoom, lane-header show-through, stray
+   "Status" tooltip, list status indicator.
+2. **Engine dates everywhere**, with the "At risk" flag. The next step builds on
+   it.
+3. **Today / Agenda redesign + guided catch-up** (mock up first). The biggest
+   daily pain.
+4. **Design session: task model** (Status / Area / Labels), including `Future`
+   write-forward.
+5. **Detail pane rework + Exact / Relative date tabs**, after 4.
+6. **Navigation batch:** recenter + project jumper, click "Hold upstream",
+   packed Future rows, bring TTasks to front, Logbook + Archive. Independent, so
+   it can slot in anywhere.
+7. **Investigations:** native markdown editor (fix the clipping alone sooner if
+   it keeps biting), portable engine + server.
+
+- `[ ]` **Today list needs a status indicator** — *(feedback 2026-12-08)* rows
+  don't show status; the dot is priority (`TaskRow`, `.tt-priority-dot`).
+  Suggested: a status badge or icon that can't be mistaken for the priority
+  dot, and that respects the colour-spine model. Likely wanted in other list
+  views too. Fits the Today redesign.
+- `[ ]` **Low priority has two colours** — rows use blue (`PRIORITY_COLORS`,
+  `src/constants.ts`), the detail-pane chip uses yellow (`optionColors`,
+  `src/schema/taskFields.ts`). Pick one and have a single source.
+- `[ ]` **Write `Future` forward down the dependency chain** — *(feedback
+  2026-12-08)* setting A to Future in A → B → C should set B and C to Future.
+  Taylor thinks this one is **written**, unlike the virtual Hold / Blocked.
+  Today all three are derived only (`src/query/taskImpediment.ts`, "Future
+  upstream" badge). A Hold / Blocked dependency overrides Future.
+  - **Proposed rules, to confirm:** don't overwrite Done, Cancelled, Hold or
+    Blocked, or a task with a Hold / Blocked upstream; say how many tasks will
+    change before writing.
+  - **Open** ⚖: what happens when A leaves Future. A written status keeps no
+    memory of the old one (why the cascade is derived today). Suggested: offer
+    to move the still-Future downstream tasks back to the initial status,
+    skipping any with another Future upstream.
+  - Also open: In Progress downstream tasks, and a dependency added onto an
+    already-Future task.
+- `[ ]` **Every surface follows the engine's dates** — *(feedback 2026-12-08:
+  "Everything should follow the engine practice")*. From reading the code:
+  - **Follows it:** view queries (`applyQuery`: filters, sort, group, so Today
+    and Agenda) and the CLI `due=` use the explicit due date, else the
+    projected finish. Rows, kanban, graph and detail show the projection.
+  - **Stored `due_date` only:** the status-bar overdue / due-today counts
+    (`statusSummary.ts`), reminders (`reminderRules.ts`), overdue highlighting
+    (`taskDateMeta.ts`) and CLI lint's overdue check. So a projected date can
+    pass without being counted, flagged or reminded.
+  - **Today omits overdue:** its query is due *is* today or In Progress, so a
+    slipped task that wasn't started drops out. Fix with the Today redesign.
+  - **Decided (Taylor, 2026-12-08):** when the dependency chain finishes after
+    an explicit due date, keep the explicit date (views still list the task
+    under it) and flag it, e.g. "At risk: earliest finish Dec 15".
+  - Likely fix: one shared "effective due / overdue" helper that all of these
+    call.
+- `[ ]` **Guided catch-up for slipped tasks** — *(feedback 2026-12-08)* a
+  walk-through for bulk catch-ups and fixes. Suggested: start from the Agenda /
+  Today triage action; go project by project in small batches; per task or
+  selection offer Done, new date, clear date, Future / Hold, Cancel, Skip; show
+  progress, allow stopping part-way, and allow undo. Order by dependency so
+  upstream tasks are settled first. Candidate fixes beyond dates: finished but
+  never ticked, no project, stale In progress. Related to the parked Evening
+  review modal (section F), which assumes the Capacity planner; this doesn't.
+- `[ ]` **Agenda overlaps Today, and Overdue / No date cause overwhelm** ⚖ —
+  *(feedback 2026-12-08)* many tasks have slipped, and No date alone was 59 in
+  the screenshot. Design with the Today item below. Suggested: Today = what to
+  work on now; Agenda = what's scheduled ahead. In Agenda, drop No date (or
+  collapse it by default) and collapse Overdue to a count with a triage action
+  (reschedule, clear date, or park as Future, in batches). Merging the two
+  views is the alternative if that split doesn't feel distinct.
+- `[ ]` **Combine Logbook and Archive** — *(feedback 2026-12-08)* they read as
+  almost redundant. Today they differ by storage: Logbook is completed tasks
+  still in the tasks folder (date buckets); Archive is tasks moved to the
+  archive folder (by month, with Restore). Suggested: one view of finished
+  work, archived rows marked and restorable, with archiving itself unchanged.
+  Note that archived tasks load separately as lightweight summaries (no notes,
+  fewer fields), so the combined filters and search have to cope with that.
+- `[ ]` **Today view needs a fuller breakdown** ⚖ — *(feedback 2026-12-08)*
+  Taylor finds it "somewhat useless": a short flat list plus projects. Wanted:
+  open projects, open tasks, and ones "we can grab off the top". Read as, to
+  confirm: a ready-to-pick-up section (not blocked or held, directly or
+  upstream; not started; no date forcing it into today), ranked by priority and
+  how much it unblocks. Possible sections: Overdue / Due today → In progress →
+  Ready to pick up → Open projects. This is the "realistic daily planning"
+  differentiator, so sketch it before building. **Order and contents are open**
+  (Taylor isn't sure, and thinks Today may be a mashup of views). Recommended
+  starting point: In progress → Due (overdue + today) → Next up (ready, capped
+  at about 5) → Projects as compact rows (progress + next ready task).
+- `[ ]` **"Bring TTasks to the front" button** — *(feedback 2026-12-08)* one
+  button in the board's header (beside `+` / refresh / ⋮) that focuses every
+  TTasks pane: the board in the main area, and each side panel switched to its
+  TTasks tab (task rail, detail). Assumed: it also opens any of those that are
+  closed, and is available as a command too. **Priority is the left sidebar**
+  (task rail). The right sidebar shows detail *or* Pomodoro depending on the
+  situation; Taylor isn't sure of the rule. Suggested: Pomodoro while a focus
+  session is running, otherwise detail.
+- `[ ]` **Redesign the task model: Status / Area / Labels (incl. `action`)** ⚖ 🔎
+  — *(feedback 2026-12-08)* Taylor thinks the setup can likely be simplified.
+  This is a design question about the task system itself, **not** part of the
+  detail pane rework: which classifying fields and values a task needs. Design
+  with Taylor before any code; settle it before the pane rework fixes a layout
+  around today's fields. A change reaches the schema (`TASK_PERSISTENCE`),
+  Share/Sync, settings and existing notes, so weigh it against `API_DESIGN.md`.
+- `[ ]` **Stray "Status" tooltip** — *(feedback screenshot 2026-12-08)* it pops
+  up over the status chips and hides the Project heading.
+- `[ ]` **Notes editor: preview + raw box cuts off typing; use one native
+  editor** 🔎 — *(feedback 2026-12-08)* in the New Item modal the rendered
+  preview sits above a short textarea, and text being typed gets clipped.
+  Taylor wants Obsidian's native rendering in the markdown sections instead of
+  raw + preview. The preview already uses `MarkdownRenderer`, so the ask is
+  Live Preview-style in-place editing. Scope first: as far as known there is no
+  public API for embedding Obsidian's editor, so check the options and their
+  breakage risk (desktop and mobile). Covers every markdown section, not only
+  the create modal. If not viable, fix the clipping on its own.
+- `[ ]` **Detail pane says "Blocked by" for completed dependencies** —
+  *(feedback 2026-12-08)* in `TaskDetailRelationships` the list under the
+  heading is every `depends_on` entry; only the styling of open ones differs.
+  Likely fix: head the list neutrally (e.g. "Depends on"), mark completed
+  entries as done, and say "Blocked by" only while something is open. Check the
+  chain tree's "↑ Blocked by" label too. Same screenshot shows "Unblocks" in
+  both the chain tree and the list below it; fold that into the layout rework.
+- `[ ]` **Date controls: tabbed Exact / Relative pane** ⚖ — *(feedback
+  2026-12-08)* Due date, Start date and the "Projected … inferred from
+  dependencies" line don't make clear which dates are set and which are
+  computed. Taylor suggests tabs for exact vs. relative dates. Assumed, to
+  confirm: Exact = the date pickers; Relative = duration (estimated days,
+  workweek / holiday options) projected from dependencies. Fits with the detail
+  pane rework below.
+- `[ ]` **Detail pane in a sidebar is cramped and needs a layout rework** —
+  *(feedback 2026-12-08, desktop screenshot)* the task title is cut off with an
+  ellipsis; the Project field and its open button spill past both edges of the
+  pane. Taylor asks for an overall rework, not just those two fixes. Acceptance:
+  the full title is readable and nothing clips at narrow sidebar widths.
 - `[x]` **Status / Priority badges: selected vs. regular hard to distinguish,
   worse in dark mode** — *(2026-10-24, 0.2.4)* detail-pane chips now match the
   create modal: only the selected chip carries colour; the rest are neutral.
@@ -819,6 +987,23 @@ that N3's façade will later wrap.
 Roughly priority-ordered within each group; not committed. *(Re-checked
 2026-10-08: none of these have started — no code-block processor, no native
 `Notification` use, no milestone or Eisenhower code, no density toggle.)*
+
+**Portable engine + server** *(idea, feedback 2026-12-08; exploratory)*
+
+- `[ ]` **Run the engine outside Obsidian** 🔎 ⚖ — Taylor finds being locked to
+  Obsidian somewhat limiting. UI stays an Obsidian plugin; a server component
+  would tie in for agents, notifications and better Pomodoro support.
+  - **Starting point:** `src/query/`, `src/repeat/` and `src/schema/` are
+    already free of Obsidian imports. The read/write layer is not
+    (`TaskStore`, `TaskWriter`, `TaskRelationships`, `ArchiveService`), so it
+    needs a storage interface with an Obsidian and a filesystem implementation.
+  - **Open questions:** how the server gets the vault (which sync, how
+    conflicts are handled with two writers); how notifications reach devices;
+    where a running Pomodoro's state lives.
+  - **First slice, suggested:** read-only server (query tasks, send due
+    reminders), which avoids the two-writer problem.
+  - Design alongside `API_DESIGN.md` and the notification-service item below;
+    the task model redesign should come first.
 
 **Power features**
 
