@@ -347,6 +347,16 @@
 	color: color-mix(in srgb, var(--tt-impediment-color) 55%, var(--text-muted));
 }
 
+/* A task's own status on list rows. Tinted by the configured status colour,
+   same recipe and fallback as the impediment badge, but solid-bordered and a
+   little stronger so its own status outranks an inherited one. */
+.tt-badge-status {
+	--tt-status-color: var(--tt-badge-color, var(--text-muted));
+	background: color-mix(in srgb, var(--tt-status-color) 14%, var(--background-primary));
+	border-color: color-mix(in srgb, var(--tt-status-color) 45%, var(--background-modifier-border));
+	color: color-mix(in srgb, var(--tt-status-color) 70%, var(--text-normal));
+}
+
 /* Inferred projected finish — weaker than a real due badge (dashed, no fill). */
 .tt-badge-inferred {
 	background: transparent;
@@ -958,13 +968,24 @@ button.tt-btn[aria-pressed="true"] {
 	min-height: 120px;
 }
 
-/* Button row */
+/* Button row — docked to the bottom of the modal's scroll box at every width,
+so Cancel / Create stay in reach while the fields scroll above them (feedback
+2026-12-08). The mobile block below widens it edge to edge. */
 .tt-modal-btn-row {
 	display: flex;
 	gap: var(--tt-space-2);
 	justify-content: flex-end;
-	padding-top: 4px;
+	padding-top: var(--tt-space-2);
 	border-top: 1px solid var(--background-modifier-border);
+	position: sticky;
+	/* Desktop: `.modal` is the scroll box and carries var(--size-4-4) padding.
+	   Stick into that padding (negative bottom + matching margin/padding) so no
+	   field scrolls visibly beneath the row. Mobile resets all three below. */
+	bottom: calc(-1 * var(--size-4-4, 16px));
+	margin-bottom: calc(-1 * var(--size-4-4, 16px));
+	padding-bottom: var(--size-4-4, 16px);
+	z-index: 30;
+	background: var(--modal-background, var(--background-primary));
 }
 
 .tt-modal-btn {
@@ -1146,6 +1167,7 @@ button.tt-btn[aria-pressed="true"] {
 	.tt-modal-btn-row {
 		position: sticky;
 		bottom: 0;
+		margin-bottom: 0;
 		z-index: 30;
 		background: var(--background-primary);
 		margin-left: -14px;

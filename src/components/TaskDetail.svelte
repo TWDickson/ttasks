@@ -495,6 +495,11 @@
 		});
 	}
 
+
+	// The Status / Priority headings name their chip groups (aria-labelledby).
+	// An aria-label there showed as an Obsidian hover tooltip that covered the
+	// next field's heading (feedback 2026-12-08).
+	const chipLabelId = `tt-detail-${Math.random().toString(36).slice(2, 10)}`;
 </script>
 
 {#if !task}
@@ -526,9 +531,10 @@
 
 		<!-- Status chips -->
 		<div class="tt-field-group">
-			<span class="tt-label">Status</span>
+			<span class="tt-label" id={`${chipLabelId}-status`}>Status</span>
 			{#if statusFieldProps}
 				<ChipsField
+					labelledBy={`${chipLabelId}-status`}
 					definition={statusFieldProps.definition}
 					error={statusFieldProps.error}
 					readonly={statusFieldProps.readonly}
@@ -570,9 +576,10 @@
 
 		<!-- Priority chips -->
 		<div class="tt-field-group">
-			<span class="tt-label">Priority</span>
+			<span class="tt-label" id={`${chipLabelId}-priority`}>Priority</span>
 			{#if priorityFieldProps}
 				<ChipsField
+					labelledBy={`${chipLabelId}-priority`}
 					definition={priorityFieldProps.definition}
 					error={priorityFieldProps.error}
 					readonly={priorityFieldProps.readonly}

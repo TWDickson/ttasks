@@ -10,6 +10,14 @@
 	export let readonly = false;
 	export let onChange: ((value: string | string[]) => void) | undefined = undefined;
 	export let onBlur: (() => void) | undefined = undefined;
+	/** Id of a heading outside the field that names the group (the detail pane
+	 *  draws its own). Takes precedence over the field's own label. */
+	export let labelledBy: string | undefined = undefined;
+
+	// The group is named by its visible label (aria-labelledby), not aria-label:
+	// Obsidian shows every aria-label as a hover tooltip, and the group's one
+	// popped up over the next field's heading (feedback 2026-12-08).
+	const labelId = `tt-chips-label-${Math.random().toString(36).slice(2, 10)}`;
 
 	let isMulti = false;
 	let values: string[] = [];
@@ -53,7 +61,7 @@
 
 <div class="tt-field tt-field-chips">
 	{#if definition.label}
-		<span class="tt-label">
+		<span class="tt-label" id={labelId}>
 			{definition.label}
 			{#if definition.required}
 				<span class="tt-field-required">*</span>
@@ -64,7 +72,8 @@
 		class="tt-chips-container"
 		class:tt-field-error={!!error}
 		role="group"
-		aria-label={definition.label || definition.ariaLabel}
+		aria-labelledby={labelledBy ?? (definition.label ? labelId : undefined)}
+		aria-label={labelledBy || definition.label ? undefined : definition.ariaLabel}
 	>
 		{#each options as opt}
 			{@const isSelected = values.includes(opt)}

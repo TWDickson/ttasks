@@ -68,6 +68,20 @@ describe('TaskDetailRelationships.svelte', () => {
 		expect(missing.classList.contains('tt-chip-warning')).toBe(true);
 	});
 
+	it('heads dependencies "Depends on" and marks a finished one done, not blocking', () => {
+		const done = buildTask({ id: 'bbb222', name: 'Upstream dep', is_complete: true, status: 'Done', blocks: ['Planner/Tasks/aaa111.md'] });
+		const task = buildTask({ id: 'aaa111', name: 'Middle task', depends_on: ['Planner/Tasks/bbb222.md'] });
+		render(TaskDetailRelationships, {
+			props: { task, tasks: [task, done], onHoverPreview: vi.fn(), onAddDependency: vi.fn(async () => {}), onRemoveDependency: vi.fn(async () => {}), onOpenTask: vi.fn() },
+		});
+
+		expect(screen.getByText('Depends on')).toBeTruthy();
+		expect(screen.queryByText(/Blocked by/)).toBeNull();
+		const chip = screen.getAllByRole('button', { name: /Upstream dep/ }).find((el) => el.classList.contains('tt-chip-rel'))!;
+		expect(chip.classList.contains('tt-chip-done')).toBe(true);
+		expect(chip.classList.contains('tt-chip-blocking')).toBe(false);
+	});
+
 	it('opens, previews and removes a blocker through its callbacks', async () => {
 		const props = renderRel();
 		const chip = screen.getAllByRole('button', { name: 'Upstream dep' }).find((el) => el.classList.contains('tt-chip-rel'))!;
@@ -78,7 +92,7 @@ describe('TaskDetailRelationships.svelte', () => {
 		await fireEvent.click(chip);
 		expect(props.onOpenTask).toHaveBeenCalledWith('Planner/Tasks/bbb222.md');
 
-		await fireEvent.click(screen.getAllByRole('button', { name: 'Remove blocker' })[0]);
+		await fireEvent.click(screen.getAllByRole('button', { name: 'Remove dependency' })[0]);
 		expect(props.onRemoveDependency).toHaveBeenCalledWith('Planner/Tasks/bbb222.md');
 	});
 

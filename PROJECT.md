@@ -461,13 +461,13 @@ isn't Obsidian itself.
 - `[x]` **(16) Vertical sort: rank completed items lower** — *(2026-10-24, 0.2.4)*
   finished branches (completed, nothing open downstream) sink to the bottom of
   their lane; a completed step feeding open work stays on its chain.
-- `[ ]` **Resizing the sidebar changes the graph's zoom** — *(feedback
+- `[x]` **Resizing the sidebar changes the graph's zoom** — *(done 2026-12-08)* the fit is taken once on first open and again only on the reset button. — *(feedback
   2026-12-08)* dragging a sidebar moves the zoom percentage (and the diagram's
   size) with no zoom input. Cause, from reading the code: in `DependencyGraph`,
   `scale = fitScale * userZoom` and `fitScale` follows the viewport width via a
   `ResizeObserver`. Likely fix: hold the effective scale across resizes, and
   re-fit only on first open and on the reset button.
-- `[ ]` **Graph content shows through on the far side of the lane headers** —
+- `[x]` **Graph content shows through on the far side of the lane headers** — *(done 2026-12-08)* once scrolled, the headers stick flush to the viewport edge (past the scroll padding and their 8px inset). —
   *(feedback 2026-12-08)* cards and edges panned behind the sticky project
   headers reappear to their left. Likely cause, from the code and not
   reproduced: `.tt-graph-scroll` has 20px side padding and the headers stick
@@ -514,7 +514,7 @@ isn't Obsidian itself.
 committed to; graph items are listed under Graph polish above, the server idea
 under section F):
 
-1. **Quick fixes, one patch release:** "Blocked by" on completed dependencies,
+1. `[x]` *(done 2026-12-08, on `main`, not yet released)* **Quick fixes, one patch release:** "Blocked by" on completed dependencies,
    Low priority colour, sidebar-resize zoom, lane-header show-through, stray
    "Status" tooltip, list status indicator, docked New Task buttons.
 2. **Engine dates everywhere**, with the "At risk" flag. The next step builds on
@@ -548,17 +548,17 @@ under section F):
     or deletes (creating the section if missing); raw editing of the whole body
     stays available. Test against mangled notes: renamed or duplicated heading,
     bad dates, headings inside code blocks, text after the section.
-- `[ ]` **New Task modal: dock Cancel / Create at the bottom** — *(feedback
+- `[x]` **New Task modal: dock Cancel / Create at the bottom** — *(done 2026-12-08)* sticky at every width (was mobile-only); mobile Quick Create keeps its static row. Keyboard-open case unobserved. — *(feedback
   2026-12-08)* the footer scrolls with the form; it should stay visible while
   the fields scroll above it. Disabling Create until there's a title already
   works (`CreateTaskModal.ts`, `!this.formValues.name.trim()`); keep it. Check
   with the mobile keyboard open. A quick fix (step 1 of the working order).
-- `[ ]` **Today list needs a status indicator** — *(feedback 2026-12-08)* rows
+- `[x]` **Today list needs a status indicator** — *(done 2026-12-08)* every list row shows a status pill (`.tt-badge-status`, tinted by the status colour). Also appears in status-grouped lists, where it repeats the group heading; trim if it reads as noise. — *(feedback 2026-12-08)* rows
   don't show status; the dot is priority (`TaskRow`, `.tt-priority-dot`).
   Suggested: a status badge or icon that can't be mistaken for the priority
   dot, and that respects the colour-spine model. Likely wanted in other list
   views too. Fits the Today redesign.
-- `[ ]` **Low priority has two colours** — rows use blue (`PRIORITY_COLORS`,
+- `[x]` **Low priority has two colours** — *(done 2026-12-08)* blue everywhere; the priority field's `optionColors` is `PRIORITY_COLORS` itself. — rows use blue (`PRIORITY_COLORS`,
   `src/constants.ts`), the detail-pane chip uses yellow (`optionColors`,
   `src/schema/taskFields.ts`). Pick one and have a single source.
 - `[ ]` **Write `Future` forward down the dependency chain** — *(feedback
@@ -639,7 +639,7 @@ under section F):
   with Taylor before any code; settle it before the pane rework fixes a layout
   around today's fields. A change reaches the schema (`TASK_PERSISTENCE`),
   Share/Sync, settings and existing notes, so weigh it against `API_DESIGN.md`.
-- `[ ]` **Stray "Status" tooltip** — *(feedback screenshot 2026-12-08)* it pops
+- `[x]` **Stray "Status" tooltip** — *(done 2026-12-08)* cause: Obsidian shows any `aria-label` as a hover tooltip, and the chip group had `aria-label="Status"`. Groups are now named by their visible heading (`aria-labelledby`). — *(feedback screenshot 2026-12-08)* it pops
   up over the status chips and hides the Project heading.
 - `[ ]` **Notes editor: preview + raw box cuts off typing; use one native
   editor** 🔎 — *(feedback 2026-12-08)* in the New Item modal the rendered
@@ -650,7 +650,7 @@ under section F):
   public API for embedding Obsidian's editor, so check the options and their
   breakage risk (desktop and mobile). Covers every markdown section, not only
   the create modal. If not viable, fix the clipping on its own.
-- `[ ]` **Detail pane says "Blocked by" for completed dependencies** —
+- `[x]` **Detail pane says "Blocked by" for completed dependencies** — *(done 2026-12-08)* heading and chain tree say "Depends on"; finished entries get a check and muted text; "Blocked by N open" stays on the pill. The duplicated "Unblocks" is left for the layout rework. —
   *(feedback 2026-12-08)* in `TaskDetailRelationships` the list under the
   heading is every `depends_on` entry; only the styling of open ones differs.
   Likely fix: head the list neutrally (e.g. "Depends on"), mark completed

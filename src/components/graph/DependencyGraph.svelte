@@ -62,6 +62,8 @@
 	const LANE_PAD = 16;
 	const GRAPH_PADDING = 20;
 	const GRAPH_PADDING_LEFT = LANE_GUTTER + GRAPH_PADDING;
+	/** `.tt-dependency-lanes`' left inset (DependencyLaneHeaders.svelte), in stage px. */
+	const LANE_COLUMN_INSET = 8;
 
 	let showIndependent = true;
 	// Highlight "ready" work: open (incomplete) tasks with no unfinished upstream
@@ -71,6 +73,10 @@
 	let scrollEl: HTMLDivElement | null = null;
 	let viewportWidth = 0;
 	let scrollLeft = 0;
+	// The scroll box's left padding (20px, 8px on narrow widths): the sticky lane
+	// headers slide over it once the graph scrolls, so nothing panned behind them
+	// shows through on their far side.
+	let scrollPadLeft = 0;
 	// GP3: paths of projects the user has hidden. Persisted through the callback
 	// so the choice survives re-renders and reloads.
 	let hiddenProjectPaths = new Set<string>(initialHiddenProjects);
@@ -133,13 +139,30 @@
 		calendarConfig,
 	});
 	// User zoom multiplies the fit-to-width base scale; Ctrl/Cmd+wheel, toolbar
-	// buttons, and drag-panning make large graphs navigable.
+	// buttons, and drag-panning make large graphs navigable. The fit is taken
+	// once, when the graph first has a width to fit, and again only on the reset
+	// button — resizing a sidebar must not change the zoom (feedback 2026-12-08).
 	let userZoom = 1;
-	$: fitScale = viewportWidth > 0 && layout.width > 0 ? Math.min(1, viewportWidth / layout.width) : 1;
+	let fitScale = 1;
+	let hasFitted = false;
+	function computeFitScale(): number {
+		return viewportWidth > 0 && layout.width > 0 ? Math.min(1, viewportWidth / layout.width) : 1;
+	}
+	function resetZoom(): void {
+		userZoom = 1;
+		fitScale = computeFitScale();
+	}
+	$: if (!hasFitted && viewportWidth > 0 && layout.nodes.length > 0) {
+		hasFitted = true;
+		fitScale = computeFitScale();
+	}
 	$: scale = Math.min(2.5, Math.max(0.15, fitScale * userZoom));
 	$: fittedWidth = Math.max(1, Math.round(layout.width * scale));
 	$: fittedHeight = Math.max(1, Math.round(layout.height * scale));
-	$: laneStickyOffset = scale > 0 ? scrollLeft / scale : 0;
+	// Once scrolled, the headers stick flush to the viewport's left edge: past the
+	// scroll box's padding and their own inset (`.tt-dependency-lanes`, 8px in
+	// stage units), which otherwise left a strip where panned content showed.
+	$: laneStickyOffset = scale > 0 ? Math.max(0, (scrollLeft - scrollPadLeft) / scale - LANE_COLUMN_INSET) : 0;
 	$: nodesByPath = new Map(layout.nodes.map((node) => [node.path, node]));
 	$: edgeAttachments = computeEdgeAttachments(layout.nodes, layout.edges, nodesByPath);
 	$: laneHeaders = buildLaneHeaders(
@@ -187,6 +210,7 @@
 	function updateViewport(): void {
 		viewportWidth = scrollEl?.clientWidth ?? 0;
 		scrollLeft = scrollEl?.scrollLeft ?? 0;
+		scrollPadLeft = scrollEl ? parseFloat(getComputedStyle(scrollEl).paddingLeft) || 0 : 0;
 	}
 
 	let resizeObserver: ResizeObserver | null = null;
@@ -866,7 +890,7 @@
 			<button type="button" class="tt-zoom-btn" aria-label="Zoom out" on:click={() => zoomBy(1 / 1.25)}>
 				<span class="tt-zoom-icon" use:icon={'minus'}></span>
 			</button>
-			<button type="button" class="tt-zoom-btn tt-zoom-reset" aria-label="Reset to fit width" on:click={() => { userZoom = 1; }}>
+			<button type="button" class="tt-zoom-btn tt-zoom-reset" aria-label="Reset to fit width" on:click={resetZoom}>
 				{Math.round(scale * 100)}%
 			</button>
 			<button type="button" class="tt-zoom-btn" aria-label="Zoom in" on:click={() => zoomBy(1.25)}>

@@ -59,8 +59,8 @@ describe('deriveTaskDetailOptionState', () => {
 		expect(state.priorityOptionColors).toEqual({
 			High: 'var(--color-red)',
 			Medium: 'var(--color-orange)',
-			Low: 'var(--color-yellow)',
-			None: 'var(--color-gray)',
+			Low: 'var(--color-blue)',
+			None: 'var(--text-faint)',
 		});
 	});
 });

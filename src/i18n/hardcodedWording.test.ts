@@ -49,7 +49,7 @@ describe('UI wording lives in src/i18n', () => {
 		'src/components/TaskDetail.svelte': 38,
 		'src/components/TaskDetailActions.svelte': 7,
 		'src/components/TaskDetailNotes.svelte': 5,
-		'src/components/TaskDetailRelationships.svelte': 15,
+		'src/components/TaskDetailRelationships.svelte': 10,
 		'src/components/TaskGraph.svelte': 1,
 		'src/components/TaskKanban.svelte': 5,
 		'src/components/TaskList.svelte': 3,

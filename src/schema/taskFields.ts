@@ -2,7 +2,7 @@ import type { FieldDefinition } from './types';
 import type { Task } from '../types';
 import { takesReason } from './fieldVisibility';
 import { isIsoDateString, parseIsoDate } from '../utils/dateUtils';
-import { PRIORITIES } from '../constants';
+import { PRIORITIES, PRIORITY_COLORS } from '../constants';
 import { REPEAT_PRESETS } from '../repeat/presets';
 
 /**
@@ -86,12 +86,9 @@ const TASK_FIELD_UI = {
 		section: 'basics',
 		// Displayed low→high (reverse of the canonical highest-first PRIORITIES).
 		options: [...PRIORITIES].reverse(),
-		optionColors: {
-			'High': 'var(--color-red)',
-			'Medium': 'var(--color-orange)',
-			'Low': 'var(--color-yellow)',
-			'None': 'var(--color-gray)',
-		},
+		// The rows' colours, so a priority reads the same everywhere (Low was
+		// yellow here and blue on rows until 2026-12-08).
+		optionColors: PRIORITY_COLORS,
 		chipsType: 'single',
 	},
 

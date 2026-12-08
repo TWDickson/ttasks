@@ -148,6 +148,11 @@
 			{#if isFromPreviousDay}
 				<span class="tt-badge tt-badge-previous-day">from yesterday</span>
 			{/if}
+			{#if !isCaptured && task.status}
+				<!-- Status as a text pill, so it can't be mistaken for the priority dot
+				(feedback 2026-12-08). User data: not run through t(). -->
+				<span class="tt-badge tt-badge-status" style={palette.status(task.status).style}>{task.status}</span>
+			{/if}
 			{#if task.area}
 				<span class="tt-badge tt-badge-cat">{task.area}</span>
 			{/if}

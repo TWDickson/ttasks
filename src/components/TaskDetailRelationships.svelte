@@ -192,7 +192,7 @@
 				<div class="tt-rel-tree-stack">
 					{#each upstreamTreeLevels as level}
 						<div class="tt-rel-tree-level" style={`--tt-tree-depth:${level.depth};`}>
-							<span class="tt-rel-tree-label">↑ Blocked by</span>
+							<span class="tt-rel-tree-label">{t('relationships.treeDependsOn')}</span>
 							<div class="tt-chips">
 								{#each level.nodes as node (node.key)}
 									<button
@@ -237,9 +237,9 @@
 
 		<div class="tt-rel-editors">
 			<div class="tt-rel-lane tt-rel-lane-full">
-				<div class="tt-rel-heading" title="These must finish before this task can start">
+				<div class="tt-rel-heading" title={t('relationships.dependsOnHint')}>
 					<span class="tt-rel-heading-icon" use:icon={'pause'}></span>
-					Blocked by
+					{t('relationships.dependsOn')}
 				</div>
 				{#if dependencyEntries.length === 0}
 					<div class="tt-rel-empty">None</div>
@@ -251,16 +251,20 @@
 									class="tt-chip tt-chip-rel"
 									class:tt-chip-warning={ref.kind === 'missing'}
 									class:tt-chip-blocking={ref.kind === 'task' && !ref.task.is_complete}
+									class:tt-chip-done={ref.kind === 'task' && ref.task.is_complete}
 									on:click={() => openLinkedRef(ref)}
 									on:mouseenter={(event) => showRefHoverPreview(event, ref)}
 								>
+									{#if ref.kind === 'task' && ref.task.is_complete}
+										<span class="tt-chip-done-icon" use:icon={'check'} aria-label={t('relationships.dependencyDone')}></span>
+									{/if}
 									{taskRefName(ref)}
 								</button>
 								<button
 									class="tt-chip-remove"
 									on:click|stopPropagation={() => onRemoveDependency(dep)}
-									aria-label="Remove blocker"
-									title="Remove blocker"
+									aria-label={t('relationships.removeDependency')}
+									title={t('relationships.removeDependency')}
 								>&times;</button>
 							</span>
 						{/each}
@@ -363,6 +367,24 @@
 	.tt-chip-rel {
 		font-weight: 400;
 		font-size: 0.78rem;
+	}
+
+	/* A finished dependency: still listed, but reads as settled, not blocking. */
+	.tt-chip-done {
+		color: var(--text-muted);
+		display: inline-flex;
+		align-items: center;
+		gap: 4px;
+	}
+
+	.tt-chip-done-icon {
+		display: inline-flex;
+		color: var(--color-green);
+	}
+
+	.tt-chip-done-icon :global(svg) {
+		width: 12px;
+		height: 12px;
 	}
 
 	.tt-chip-blocking {

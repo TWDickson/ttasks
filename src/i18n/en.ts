@@ -74,6 +74,13 @@ export const en = {
 		copyFailed: 'TTasks: could not copy to the clipboard',
 	},
 	relationships: {
+		/** Heading over every `depends_on` entry, finished or not. "Blocked by" is
+		 *  kept for the pill that counts the open ones (feedback 2026-12-08). */
+		dependsOn: 'Depends on',
+		dependsOnHint: 'These must finish before this task can start',
+		treeDependsOn: '↑ Depends on',
+		dependencyDone: 'Finished',
+		removeDependency: 'Remove dependency',
 		/** Groups in the detail pane's "Add a dependency" picker. */
 		picker: {
 			placeholder: '+ Add a dependency…',
