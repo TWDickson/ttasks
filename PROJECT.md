@@ -514,7 +514,7 @@ isn't Obsidian itself.
 committed to; graph items are listed under Graph polish above, the server idea
 under section F):
 
-1. `[x]` *(done 2026-12-08, on `main`, not yet released)* **Quick fixes, one patch release:** "Blocked by" on completed dependencies,
+1. `[x]` *(done 2026-12-08, 0.2.12)* **Quick fixes, one patch release:** "Blocked by" on completed dependencies,
    Low priority colour, sidebar-resize zoom, lane-header show-through, stray
    "Status" tooltip, list status indicator, docked New Task buttons.
 2. **Engine dates everywhere**, with the "At risk" flag. The next step builds on
