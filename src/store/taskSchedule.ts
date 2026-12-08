@@ -90,3 +90,33 @@ export function resolveInferredDueDate(
 	if (!resolved) return null;
 	return formatDateISO(resolved.end);
 }
+
+/**
+ * The due date every surface should go by (the "engine practice"): the explicit
+ * `due_date` when set, otherwise the dependency-chain-projected finish. Read
+ * path only — never written back, so edit fields stay on the raw value.
+ *
+ * Query evaluation, overdue / due-today counts, overdue styling, reminders and
+ * CLI lint all call this, so a projected date is filtered, counted, flagged and
+ * reminded the same way an explicit one is.
+ */
+export function effectiveDueDate(
+	task: Pick<Task, 'due_date'>,
+	resolved: ResolvedTaskDate | undefined,
+): string | null {
+	if (task.due_date) return task.due_date;
+	return resolved ? formatDateISO(resolved.end) : null;
+}
+
+/**
+ * The earliest finish the dependency chain allows, when that's after the task's
+ * explicit due date ("At risk: earliest finish Dec 15"); otherwise null. The due
+ * date stays the date the task is listed under.
+ */
+export function resolveAtRiskFinish(
+	task: Pick<Task, 'is_complete'>,
+	resolved: ResolvedTaskDate | undefined,
+): string | null {
+	if (task.is_complete || !resolved?.atRiskFinish) return null;
+	return formatDateISO(resolved.atRiskFinish);
+}

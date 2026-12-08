@@ -41,6 +41,11 @@ export interface ResolvedTaskDate {
 	 *  set explicitly by the user. Used by the timeline to visually distinguish
 	 *  inferred bars from explicitly scheduled ones. */
 	isInferred: boolean;
+	/** Set on an incomplete task whose explicit due date the dependency chain
+	 *  can't meet: the earliest the chain lets it finish. `end` carries the same
+	 *  date so dependents are scheduled from the realistic finish, while views
+	 *  keep listing the task under its explicit due date ("At risk"). */
+	atRiskFinish?: Date;
 }
 
 export interface ResolveTaskDatesOptions {
@@ -282,15 +287,25 @@ export function resolveTaskDates(
 			// explicit due date; otherwise the estimated duration, defaulting to a
 			// single day when no estimate is given so every task has a non-zero
 			// footprint and dependents advance by at least one day.
+			const estDays = task.estimated_days;
+			const days = estDays && estDays > 0 ? Math.round(estDays) : 1;
 			let end: Date | null = completedDate ?? explicitDue;
-			if (!end) {
-				const estDays = task.estimated_days;
-				const days = estDays && estDays > 0 ? Math.round(estDays) : 1;
-				end = addCalendarDays(start, Math.max(0, days - 1), calendar);
-			}
+			if (!end) end = addCalendarDays(start, Math.max(0, days - 1), calendar);
 			if (end.getTime() < start.getTime()) end = new Date(start.getTime());
 
-			resolved.set(path, { start, end, isInferred });
+			// The chain decides the start but the user fixed the due date: when the
+			// work can't fit between them, keep the due date for listing and record
+			// the earliest finish (decided 2026-12-08, "At risk").
+			let atRiskFinish: Date | undefined;
+			if (!completedDate && explicitDue && isInferred) {
+				const chainFinish = addCalendarDays(start, Math.max(0, days - 1), calendar);
+				if (chainFinish.getTime() > explicitDue.getTime()) {
+					atRiskFinish = chainFinish;
+					end = new Date(chainFinish.getTime());
+				}
+			}
+
+			resolved.set(path, atRiskFinish ? { start, end, isInferred, atRiskFinish } : { start, end, isInferred });
 		}
 
 		for (const dependent of dependentsOf.get(path) ?? []) {

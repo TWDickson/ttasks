@@ -11,7 +11,8 @@ import type {
 	TaskGroup,
 } from './types';
 import type { ResolvedTaskDate } from '../store/graph/taskGraphDates';
-import { addDaysLocal, endOfWeekLocal, formatDateISO, localDateString, type WeekStart } from '../utils/dateUtils';
+import { effectiveDueDate as sharedEffectiveDueDate } from '../store/taskSchedule';
+import { addDaysLocal, endOfWeekLocal, localDateString, type WeekStart } from '../utils/dateUtils';
 import { AGENDA_BUCKET_ORDER, type AgendaBucketKey } from './agendaBuckets';
 import { filterBySearch } from './hashSearch';
 import { PRIORITIES } from '../constants';
@@ -71,17 +72,8 @@ function resolveEqualityValue(value: unknown, today: string): unknown {
 
 // ── Field extraction ──────────────────────────────────────────────────────────
 
-/**
- * `due_date` as the rest of the app should see it: the explicit frontmatter
- * value when set, otherwise the dependency-chain-inferred finish from
- * `schedule` (see store/taskSchedule.ts). Never written back to a task —
- * this is a read path only, so the Detail pane's edit fields stay on the raw
- * field untouched.
- */
 function effectiveDueDate(task: Task, schedule?: Map<string, ResolvedTaskDate>): string | null {
-	if (task.due_date) return task.due_date;
-	const resolved = schedule?.get(task.path);
-	return resolved ? formatDateISO(resolved.end) : null;
+	return sharedEffectiveDueDate(task, schedule?.get(task.path));
 }
 
 function getFieldValue(task: Task, field: string, schedule?: Map<string, ResolvedTaskDate>): unknown {

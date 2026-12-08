@@ -1,6 +1,6 @@
 import { describe, expect, it } from 'vitest';
 import type { Task } from '../types';
-import { buildTaskSchedule, resolveProjectedSchedule, resolveInferredDueDate } from './taskSchedule';
+import { buildTaskSchedule, effectiveDueDate, resolveAtRiskFinish, resolveProjectedSchedule, resolveInferredDueDate } from './taskSchedule';
 import type { ResolvedTaskDate } from './graph/taskGraphDates';
 
 function makeTask(overrides: Partial<Task> & Pick<Task, 'path' | 'name'>): Task {
@@ -130,5 +130,50 @@ describe('resolveInferredDueDate', () => {
 
 	it('returns null when there is no resolution', () => {
 		expect(resolveInferredDueDate({ due_date: null, is_complete: false }, undefined)).toBeNull();
+	});
+});
+
+describe('At risk: the chain finishes after an explicit due date', () => {
+	// A ends Apr 10; B can't start before Apr 11 and takes 3 days (no weekend skip).
+	const a = makeTask({ path: 'Tasks/a.md', name: 'A', due_date: '2026-04-10' });
+
+	it('records the earliest finish, keeps the due date, and schedules dependents from it', () => {
+		const b = makeTask({ path: 'Tasks/b.md', name: 'B', depends_on: ['Tasks/a'], due_date: '2026-04-11', estimated_days: 3 });
+		const c = makeTask({ path: 'Tasks/c.md', name: 'C', depends_on: ['Tasks/b'] });
+		const schedule = buildTaskSchedule([a, b, c]);
+		expect(resolveAtRiskFinish(b, schedule.get(b.path))).toBe('2026-04-13');
+		// Listed under its own due date…
+		expect(effectiveDueDate(b, schedule.get(b.path))).toBe('2026-04-11');
+		// …while C plans from the realistic finish.
+		expect(effectiveDueDate(c, schedule.get(c.path))).toBe('2026-04-14');
+	});
+
+	it('is not at risk when the work fits before the due date', () => {
+		const b = makeTask({ path: 'Tasks/b.md', name: 'B', depends_on: ['Tasks/a'], due_date: '2026-04-15', estimated_days: 3 });
+		const schedule = buildTaskSchedule([a, b]);
+		expect(resolveAtRiskFinish(b, schedule.get(b.path))).toBeNull();
+		expect(schedule.get(b.path)?.end).toEqual(new Date('2026-04-15T00:00:00'));
+	});
+
+	it('is not at risk when the start is explicit, or with no dependencies', () => {
+		const pinned = makeTask({ path: 'Tasks/b.md', name: 'B', depends_on: ['Tasks/a'], start_date: '2026-04-01', due_date: '2026-04-02', estimated_days: 5 });
+		const lone = makeTask({ path: 'Tasks/d.md', name: 'D', due_date: '2026-04-02', estimated_days: 5 });
+		const schedule = buildTaskSchedule([a, pinned, lone]);
+		expect(resolveAtRiskFinish(pinned, schedule.get(pinned.path))).toBeNull();
+		expect(resolveAtRiskFinish(lone, schedule.get(lone.path))).toBeNull();
+	});
+
+	it('is never at risk once complete', () => {
+		const b = makeTask({ path: 'Tasks/b.md', name: 'B', depends_on: ['Tasks/a'], due_date: '2026-04-05', is_complete: true, completed: '2026-04-12' });
+		const schedule = buildTaskSchedule([a, b]);
+		expect(resolveAtRiskFinish(b, schedule.get(b.path))).toBeNull();
+	});
+});
+
+describe('effectiveDueDate', () => {
+	it('prefers the explicit due date, then the projection, else null', () => {
+		expect(effectiveDueDate({ due_date: '2026-04-09' }, resolvedDate('2026-04-01', '2026-04-20', true))).toBe('2026-04-09');
+		expect(effectiveDueDate({ due_date: null }, resolvedDate('2026-04-01', '2026-04-20', true))).toBe('2026-04-20');
+		expect(effectiveDueDate({ due_date: null }, undefined)).toBeNull();
 	});
 });

@@ -38,8 +38,13 @@ export function evaluateReminders(
 	staleDays: number,
 	startStatus: string,
 	nowTime: string,
+	/** The effective due date (`effectiveDueDate`, store/taskSchedule.ts): the
+	 *  explicit one, else the dependency-chain projection. Defaults to the
+	 *  explicit one. A projected date carries no due time. */
+	dueDate: string | null = task.due_date,
 ): FiredReminder[] {
 	if (task.is_complete) return [];
+	if (dueDate !== task.due_date) task = { ...task, due_date: dueDate, due_time: null };
 
 	const fired: FiredReminder[] = [];
 

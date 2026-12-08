@@ -7,6 +7,7 @@
 	import { priorityColor } from '../../constants';
 	import { nodeSubtitle } from '../../store/graph/graphPresentation';
 	import { formatHumanDate } from '../../utils/dateUtils';
+	import { t } from '../../i18n';
 
 	export let node: TaskGraphNode;
 	export let palette: BadgePalette;
@@ -15,6 +16,8 @@
 	export let today: string;
 	/** Projected finish from the dependency chain, shown when the task has no date. */
 	export let projectedEnd: string | null;
+	/** Earliest finish (formatted) when the chain can't meet the explicit due date. */
+	export let atRiskFinish: string | null = null;
 	export let active = false;
 	export let ready = false;
 	export let traced = false;
@@ -69,7 +72,10 @@
 		{#if node.task.is_complete && node.task.completed}
 			<span>Done {formatHumanDate(node.task.completed, today)}</span>
 		{:else if node.task.due_date}
-			<span>Due {formatHumanDate(node.task.due_date, today)}</span>
+			<span
+				class:tt-graph-at-risk={atRiskFinish}
+				title={atRiskFinish ? t('dates.atRiskTitle', { date: atRiskFinish }) : null}
+			>Due {formatHumanDate(node.task.due_date, today)}{#if atRiskFinish} · {t('dates.atRisk')}{/if}</span>
 		{:else if projectedEnd}
 			<span aria-label="Projected from dependencies">~{projectedEnd}</span>
 		{/if}
@@ -275,6 +281,10 @@
 		-webkit-line-clamp: 3;
 		overflow: hidden;
 		text-overflow: ellipsis;
+	}
+
+	.tt-graph-at-risk {
+		color: var(--color-orange);
 	}
 
 	.tt-graph-meta {

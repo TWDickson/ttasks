@@ -8,8 +8,9 @@
 	import type { BadgePalette } from '../utils/badgePalette';
 	import { labelForGroup } from './viewAdapters';
 	import { getTaskDateBadge } from './taskDateMeta';
+	import { t } from '../i18n';
 	import { formatHumanDate } from '../utils/dateUtils';
-	import { resolveInferredDueDate, type ResolvedTaskDate } from '../store/taskSchedule';
+	import { resolveAtRiskFinish, resolveInferredDueDate, type ResolvedTaskDate } from '../store/taskSchedule';
 	import { buildDepCountBadge, isFieldEnabled, type KanbanCardField } from './kanbanCardFields';
 	import { deserializeCollapsed, isColumnCollapsed, serializeCollapsed, toggleColumnCollapse } from './kanbanCollapse';
 	import { icon } from '../utils/icon';
@@ -75,6 +76,10 @@
 
 	function getInferredDue(task: Task): string | null {
 		return schedule ? resolveInferredDueDate(task, schedule.get(task.path)) : null;
+	}
+
+	function getAtRiskFinish(task: Task): string | null {
+		return schedule ? resolveAtRiskFinish(task, schedule.get(task.path)) : null;
 	}
 
 	// Resolve a dependency link to its task (via the store, so completed
@@ -264,6 +269,7 @@
 									{/if}
 									{#if isFieldEnabled(kanbanCardFields, 'dueDate')}
 										{@const badge = getDateBadge(task, $today)}
+										{@const atRiskFinish = getAtRiskFinish(task)}
 										{#if badge}
 											<span
 												class="tt-badge"
@@ -278,9 +284,16 @@
 											{#if inferredDue}
 												<span
 													class="tt-badge tt-badge-inferred"
-													title="Projected finish, inferred from dependency chain"
+													class:tt-badge-overdue={inferredDue < $today}
+													title={t('dates.projectedTitle')}
 												>~{formatHumanDate(inferredDue, $today)}</span>
 											{/if}
+										{/if}
+										{#if atRiskFinish}
+											<span
+												class="tt-badge tt-badge-at-risk"
+												title={t('dates.atRiskTitle', { date: formatHumanDate(atRiskFinish, $today) })}
+											>{t('dates.atRisk')}</span>
 										{/if}
 									{/if}
 									{#if isFieldEnabled(kanbanCardFields, 'labels')}

@@ -64,7 +64,7 @@ import { localDateString, localIsoTimestamp, resolveWeekStart } from './utils/da
 import { registerCliCommands, type CliHost } from './cli/registerCli';
 import type { CliActions, CliContext } from './cli/cliCommands';
 import { fmKey } from './schema/taskPersistence';
-import { buildTaskSchedule } from './store/taskSchedule';
+import { buildTaskSchedule, type ResolvedTaskDate } from './store/taskSchedule';
 import { getRegisteredTaskViews } from './views/viewRegistry';
 import { today as todayStore } from './utils/todayStore';
 import { ensureFolderPath } from './utils/vaultSafe';
@@ -897,6 +897,15 @@ export default class TTasksPlugin extends Plugin implements BoardHost, DetailHos
 		};
 	}
 
+	/**
+	 * The dependency-chain schedule for the whole store, with the configured
+	 * working calendar. Memoized on the task array, so callers can ask freely.
+	 */
+	taskSchedule(): Map<string, ResolvedTaskDate> {
+		const { allTasks, calendarConfig } = this.taskDerivedStateContext();
+		return buildTaskSchedule(allTasks, { calendarConfig });
+	}
+
 	/** A snapshot of the store for one `obsidian ttasks:*` invocation (CliHost). */
 	cliContext(): CliContext {
 		const derivedContext = this.taskDerivedStateContext();
@@ -905,7 +914,7 @@ export default class TTasksPlugin extends Plugin implements BoardHost, DetailHos
 			views: getRegisteredTaskViews(this.settings),
 			validValues: this.taskJsonValidValues(),
 			derivedContext,
-			schedule: buildTaskSchedule(derivedContext.allTasks, { calendarConfig: derivedContext.calendarConfig }),
+			schedule: this.taskSchedule(),
 			today: localDateString(),
 			weekStart: resolveWeekStart(this.settings.weekStartsOn),
 			now: new Date().toISOString(),
@@ -1372,6 +1381,7 @@ export default class TTasksPlugin extends Plugin implements BoardHost, DetailHos
 		const summary = buildStatusSummary(get(this.taskStore.tasks), {
 			blockStatus: this.statusPolicy.block,
 			inProgressStatus: this.statusPolicy.start,
+			schedule: this.taskSchedule(),
 		});
 		const attentionZero = summary.overdue === 0 && summary.blocked === 0;
 		this.statusBarEl.toggleClass('ttasks-statusbar-hidden', attentionZero && this.settings.statusBar.hideWhenZero);

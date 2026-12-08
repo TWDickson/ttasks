@@ -10,7 +10,7 @@
 	import RepeatBuilder from './RepeatBuilder.svelte';
 	import { formatHumanDate, isIsoDateString, localDateString } from '../utils/dateUtils';
 	import { today } from '../utils/todayStore';
-	import { buildTaskSchedule, resolveProjectedSchedule } from '../store/taskSchedule';
+	import { buildTaskSchedule, resolveAtRiskFinish, resolveProjectedSchedule } from '../store/taskSchedule';
 	import { splitHolidayCalendar } from '../settings/holidays';
 	import { takesReason } from '../schema/fieldVisibility';
 	import { t } from '../i18n';
@@ -429,15 +429,17 @@
 	}
 
 	$: detailHolidayCalendar = splitHolidayCalendar(host.settings.holidays);
-	$: projectedSchedule = task
-		? resolveProjectedSchedule(task, buildTaskSchedule($tasks, {
+	$: detailResolved = task
+		? buildTaskSchedule($tasks, {
 			calendarConfig: {
 				holidays: detailHolidayCalendar.holidays,
 				recurringHolidays: detailHolidayCalendar.recurringHolidays,
 				areaWorkweek: host.settings.areaWorkweek,
 			},
-		}).get(task.path))
-		: null;
+		}).get(task.path)
+		: undefined;
+	$: projectedSchedule = task ? resolveProjectedSchedule(task, detailResolved) : null;
+	$: atRiskFinish = task ? resolveAtRiskFinish(task, detailResolved) : null;
 
 	$: completionStatus = getCompletionStatus();
 	$: blockStatus = host.statusPolicy.block;
@@ -683,6 +685,12 @@
 				<div class="tt-projected-schedule" title="Inferred from dependencies">
 					{formatHumanDate(projectedSchedule.start, $today)} – {formatHumanDate(projectedSchedule.end, $today)}
 					<span class="tt-projected-note">inferred from dependencies</span>
+					{#if atRiskFinish}
+						<div class="tt-projected-risk">
+							<span class="tt-badge tt-badge-at-risk">{t('dates.atRisk')}</span>
+							<span class="tt-projected-note">{t('detail.atRiskNote', { date: formatHumanDate(atRiskFinish, $today) })}</span>
+						</div>
+					{/if}
 				</div>
 			{/if}
 
@@ -961,10 +969,18 @@
 	/* Read-only projected schedule inferred from the dependency chain — muted and borderless. */
 	.tt-projected-schedule {
 		display: flex;
+		flex-wrap: wrap;
 		align-items: baseline;
 		gap: 8px;
 		font-size: 0.82rem;
 		color: var(--text-muted);
+	}
+
+	.tt-projected-risk {
+		flex-basis: 100%;
+		display: flex;
+		align-items: baseline;
+		gap: 6px;
 	}
 
 	.tt-projected-note {

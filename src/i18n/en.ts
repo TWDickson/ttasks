@@ -62,6 +62,16 @@ export const en = {
 	detail: {
 		/** `blocked_reason`, shown for the blocked and hold statuses. */
 		reasonLabel: 'Reason',
+		/** Under the projected schedule, when the chain can't meet the due date. */
+		atRiskNote: 'earliest finish {date}, after the due date',
+	},
+	dates: {
+		/** `~date` badge: a task with no due date, dated by its dependency chain. */
+		projectedTitle: 'Projected finish, inferred from dependency chain',
+		/** Badge on a task whose explicit due date its dependency chain can't meet.
+		 *  The task stays listed under its due date (decided 2026-12-08). */
+		atRisk: 'At risk',
+		atRiskTitle: 'At risk: earliest finish {date}. Its dependencies finish too late for the due date.',
 	},
 	contextMenu: {
 		/** A new task this one waits on, so it comes before it in the chain. */

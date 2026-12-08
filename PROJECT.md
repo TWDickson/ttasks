@@ -473,6 +473,16 @@ isn't Obsidian itself.
   reproduced: `.tt-graph-scroll` has 20px side padding and the headers stick
   inside it, leaving an uncovered strip at the left edge. Fix: make the headers
   (or a backing) reach the container's edge.
+- `[ ]` **Pin a tall lane's title and controls in view** — *(feedback
+  2026-12-08, with screenshot)* in a long project (24 cards) the lane is taller
+  than the viewport, and its rotated title, count and `+` sit at the bottom of
+  the lane bar, so they scroll off screen. Wanted: they stay visible inside
+  their own lane bar while any of the lane is on screen, like Excel's frozen
+  panes, then scroll away with the lane. Likely fix: make the label block
+  `position: sticky` (top or bottom) within its header in
+  `DependencyLaneHeaders.svelte`; the headers already stick horizontally via
+  `stickyOffset`. Check it doesn't collide with the lane-header show-through
+  fix (0.2.12). Navigation batch (step 6).
 - `[ ]` **Recenter button + project jumper** — *(feedback 2026-12-08)* the
   dependency graph needs a recenter button, and a jumper at the top left above
   the lane headers that scrolls to a chosen project's lane. **Not a filter:**
@@ -517,7 +527,7 @@ under section F):
 1. `[x]` *(done 2026-12-08, 0.2.12)* **Quick fixes, one patch release:** "Blocked by" on completed dependencies,
    Low priority colour, sidebar-resize zoom, lane-header show-through, stray
    "Status" tooltip, list status indicator, docked New Task buttons.
-2. **Engine dates everywhere**, with the "At risk" flag. The next step builds on
+2. `[x]` *(done 2026-12-08, unreleased)* **Engine dates everywhere**, with the "At risk" flag. The next step builds on
    it.
 3. **Today / Agenda redesign + guided catch-up** (mock up first). The biggest
    daily pain.
@@ -525,7 +535,7 @@ under section F):
    write-forward.
 5. **Detail pane rework + Exact / Relative date tabs + structured updates**,
    after 4.
-6. **Navigation batch:** recenter + project jumper, click "Hold upstream",
+6. **Navigation batch:** recenter + project jumper, pinned lane titles, click "Hold upstream",
    packed Future rows, bring TTasks to front, Logbook + Archive. Independent, so
    it can slot in anywhere.
 7. **Investigations:** native markdown editor (fix the clipping alone sooner if
@@ -575,7 +585,19 @@ under section F):
     skipping any with another Future upstream.
   - Also open: In Progress downstream tasks, and a dependency added onto an
     already-Future task.
-- `[ ]` **Every surface follows the engine's dates** — *(feedback 2026-12-08:
+- `[x]` **Every surface follows the engine's dates** — *(done 2026-12-08)*
+  one helper, `effectiveDueDate` (`src/store/taskSchedule.ts`), now feeds the
+  query engine, status-bar counts, reminders (a projected date carries no due
+  time) and CLI lint's `overdue`. A projected `~date` that has passed is styled
+  overdue in rows and kanban. **At risk:** the resolver records `atRiskFinish`
+  when an inferred start plus the estimate overruns an explicit due date; the
+  task stays listed under its due date, dependents plan from the realistic
+  finish, and an orange "At risk" badge shows in rows, kanban, graph cards
+  ("Due X · At risk") and the detail pane's projected schedule; the status-bar
+  tooltip counts them. Not done: an explicit `at_risk` field in Share/Sync
+  exports and lint (`scheduled_end` past `due_date` already shows it), and
+  projections still ignore today (an unfinished overdue upstream doesn't push
+  dependents forward). Today still omits overdue — that's step 3. — *(feedback 2026-12-08:
   "Everything should follow the engine practice")*. From reading the code:
   - **Follows it:** view queries (`applyQuery`: filters, sort, group, so Today
     and Agenda) and the CLI `due=` use the explicit due date, else the

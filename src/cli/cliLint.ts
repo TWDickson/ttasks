@@ -30,6 +30,7 @@
 import type { Task } from '../types';
 import { PERSISTENCE_ENTRIES, EXTRA_FM_KEYS, fmKey, type FieldKind } from '../schema/taskPersistence';
 import { classifyNote } from '../store/schemaGuard';
+import { effectiveDueDate } from '../store/taskSchedule';
 import { isIsoDateString } from '../utils/dateUtils';
 import {
 	FORMAT_FLAG, canonical, guardedAsync, listParam, outputFormat, positiveInt, pretty, stripMd,
@@ -349,10 +350,18 @@ export function lintTasks(ctx: CliContext, options: LintOptions): LintIssue[] {
 				: 'the note body is empty; say what done looks like',
 			`ttasks:update id=${task.id} append-notes=<text>`);
 		}
-		if (task.due_date && task.due_date < ctx.today) {
-			const late = daysBetween(task.due_date, ctx.today);
-			at('overdue', `was due ${task.due_date}, ${late} day${late === 1 ? '' : 's'} ago`,
-				`ttasks:complete id=${task.id}, or ttasks:update id=${task.id} due-date=<new date|none>`);
+		const due = effectiveDueDate(task, ctx.schedule.get(task.path));
+		if (due && due < ctx.today) {
+			const late = daysBetween(due, ctx.today);
+			const ago = `${late} day${late === 1 ? '' : 's'} ago`;
+			if (task.due_date) {
+				at('overdue', `was due ${due}, ${ago}`,
+					`ttasks:complete id=${task.id}, or ttasks:update id=${task.id} due-date=<new date|none>`);
+			} else {
+				// No date of its own: the dependency chain put the finish in the past.
+				at('overdue', `no due date, but its dependencies projected it to finish ${due}, ${ago}`,
+					`ttasks:complete id=${task.id}, or settle its late dependencies, or ttasks:update id=${task.id} due-date=<new date>`);
+			}
 		}
 		const parent = task.parent_task ? targets.resolve(task.parent_task) : null;
 		const parentDone = parent ? (parent.task ? parent.task.is_complete : true) : false;

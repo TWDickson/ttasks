@@ -1,12 +1,13 @@
 <script lang="ts">
 	import { today } from '../utils/todayStore';
+	import { t } from '../i18n';
 	import type { Task } from '../types';
 	import type { ExternalTask } from '../integration/types';
 	import { priorityColor } from '../constants';
 	import { getTaskDateBadge } from './taskDateMeta';
 	import { formatHumanDate } from '../utils/dateUtils';
 	import { canShowInlineReopen } from './taskRowActions';
-	import { resolveInferredDueDate, type ResolvedTaskDate } from '../store/taskSchedule';
+	import { resolveAtRiskFinish, resolveInferredDueDate, type ResolvedTaskDate } from '../store/taskSchedule';
 	import type { ImpedimentBadge } from '../query/taskImpediment';
 	import type { BadgePalette } from '../utils/badgePalette';
 	import { icon } from '../utils/icon';
@@ -48,6 +49,7 @@
 
 	$: dateBadge = getTaskDateBadge(task, $today);
 	$: inferredDue = schedule ? resolveInferredDueDate(task, schedule.get(task.path)) : null;
+	$: atRiskFinish = schedule ? resolveAtRiskFinish(task, schedule.get(task.path)) : null;
 
 	function handleOpen(): void {
 		if (isCapturedTask(task)) {
@@ -173,8 +175,15 @@
 			{:else if inferredDue}
 				<span
 					class="tt-badge tt-badge-inferred"
-					title="Projected finish, inferred from dependency chain"
+					class:tt-badge-overdue={inferredDue < $today}
+					title={t('dates.projectedTitle')}
 				>~{formatHumanDate(inferredDue, $today)}</span>
+			{/if}
+			{#if atRiskFinish}
+				<span
+					class="tt-badge tt-badge-at-risk"
+					title={t('dates.atRiskTitle', { date: formatHumanDate(atRiskFinish, $today) })}
+				>{t('dates.atRisk')}</span>
 			{/if}
 			{#each task.labels as label (label)}
 				<span class="tt-badge tt-badge-type">{label}</span>

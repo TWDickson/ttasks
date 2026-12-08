@@ -7,6 +7,7 @@ import { NOTICE_DURATION_MS, REMINDER_POLL_INTERVAL_MS, REMINDER_LEAD_DAYS, REMI
 import { buildReminderNotice } from './reminderNoticeBuilder';
 import { createReminderStorage } from './reminderStorage';
 import { evaluateReminders, type ReminderRuleId } from './reminderRules';
+import { effectiveDueDate } from './taskSchedule';
 
 export class ReminderService {
 	private storage;
@@ -49,6 +50,7 @@ export class ReminderService {
 		this.storage.clearExpired(today);
 		const tasks = get(this.plugin.taskStore.tasks);
 		const startStatus = this.plugin.statusPolicy.start;
+		const schedule = this.plugin.taskSchedule();
 
 		let overdueCount  = 0;
 		let dueTodayCount = 0;
@@ -73,6 +75,7 @@ export class ReminderService {
 				REMINDER_STALE_DAYS,
 				startStatus,
 				nowTime,
+				effectiveDueDate(task, schedule.get(task.path)),
 			);
 
 			for (const reminder of reminders) {

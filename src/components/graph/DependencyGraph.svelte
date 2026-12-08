@@ -128,6 +128,10 @@
 		const entry = schedule.get(path);
 		return entry ? formatHumanDate(formatDateISO(entry.end), now) : null;
 	}
+	function atRiskLabel(path: string, now: string): string | null {
+		const entry = schedule.get(path);
+		return entry?.atRiskFinish ? formatHumanDate(formatDateISO(entry.atRiskFinish), now) : null;
+	}
 
 	$: layout = buildTaskGraph(graphTasks, {
 		nodeWidth: 196,
@@ -789,6 +793,7 @@
 							impediment={impedimentBadges.get(node.path)}
 							today={$today}
 							projectedEnd={projectedEndLabel(node.path, $today)}
+							atRiskFinish={node.task.is_complete ? null : atRiskLabel(node.path, $today)}
 							active={$activeTaskPath === node.path}
 							ready={highlightReady && isReadyNode(node)}
 							traced={!!traceSets?.nodes.has(node.path)}

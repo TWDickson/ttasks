@@ -365,6 +365,20 @@
 	font-style: italic;
 }
 
+/* A projected finish that has already passed: overdue like an explicit date,
+   still dashed so it reads as projected. */
+.tt-badge-inferred.tt-badge-overdue {
+	border-color: color-mix(in srgb, var(--color-red) 55%, var(--background-modifier-border));
+	color: var(--color-red);
+}
+
+/* Explicit due date the dependency chain can't meet (decided 2026-12-08). */
+.tt-badge-at-risk {
+	background: color-mix(in srgb, var(--color-orange) 12%, var(--background-primary));
+	border-color: color-mix(in srgb, var(--color-orange) 55%, var(--background-modifier-border));
+	color: var(--color-orange);
+}
+
 .tt-badge-dep {
 	background: color-mix(in srgb, var(--interactive-accent) 10%, var(--background-secondary));
 	border-color: color-mix(in srgb, var(--interactive-accent) 30%, var(--background-modifier-border));

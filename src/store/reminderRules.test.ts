@@ -152,3 +152,16 @@ describe('reminder rules', () => {
 		});
 	});
 });
+
+describe('evaluateReminders with a projected due date', () => {
+	it('reminds on the projected date when the task has none, without a due time', () => {
+		const projected = { ...makeTask({}), due_date: null, due_time: '09:00' };
+		const fired = evaluateReminders(projected, '2026-04-16', 3, 7, 'In Progress', '10:00', '2026-04-16');
+		expect(fired.map((r) => r.ruleId)).toEqual(['due-today']);
+	});
+
+	it('defaults to the explicit due date', () => {
+		const fired = evaluateReminders({ ...makeTask({}), due_date: '2026-04-10' }, '2026-04-16', 3, 7, 'In Progress', '10:00');
+		expect(fired.map((r) => r.ruleId)).toContain('overdue');
+	});
+});
