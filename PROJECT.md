@@ -530,7 +530,10 @@ under section F):
 2. `[x]` *(done 2026-12-08, unreleased)* **Engine dates everywhere**, with the "At risk" flag. The next step builds on
    it.
 3. **Today / Agenda redesign + guided catch-up** (mock up first). The biggest
-   daily pain.
+   daily pain. *(Mockup drafted 2026-12-08: Today / Agenda / Catch-up
+   canvas, https://claude.ai/artifact/8Bdk4GUSPtXAfetMZxaXiq. Awaiting
+   Taylor's answers on section order, Next-up ranking, Agenda starting at
+   tomorrow, and staged-vs-immediate catch-up writes.)*
 4. **Design session: task model** (Status / Area / Labels), including `Future`
    write-forward.
 5. **Detail pane rework + Exact / Relative date tabs + structured updates**,
