@@ -588,7 +588,9 @@ under section F):
 - `[x]` **Every surface follows the engine's dates** — *(done 2026-12-08)*
   one helper, `effectiveDueDate` (`src/store/taskSchedule.ts`), now feeds the
   query engine, status-bar counts, reminders (a projected date carries no due
-  time) and CLI lint's `overdue`. A projected `~date` that has passed is styled
+  time) and CLI lint's `overdue`. Only a task the chain dates is affected (an
+  undated task downstream of dated work); a standalone task with no dates of
+  its own and no dated dependencies still has no date and is never overdue. A projected `~date` that has passed is styled
   overdue in rows and kanban. **At risk:** the resolver records `atRiskFinish`
   when an inferred start plus the estimate overruns an explicit due date; the
   task stays listed under its due date, dependents plan from the realistic
