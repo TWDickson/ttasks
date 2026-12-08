@@ -516,20 +516,43 @@ under section F):
 
 1. **Quick fixes, one patch release:** "Blocked by" on completed dependencies,
    Low priority colour, sidebar-resize zoom, lane-header show-through, stray
-   "Status" tooltip, list status indicator.
+   "Status" tooltip, list status indicator, docked New Task buttons.
 2. **Engine dates everywhere**, with the "At risk" flag. The next step builds on
    it.
 3. **Today / Agenda redesign + guided catch-up** (mock up first). The biggest
    daily pain.
 4. **Design session: task model** (Status / Area / Labels), including `Future`
    write-forward.
-5. **Detail pane rework + Exact / Relative date tabs**, after 4.
+5. **Detail pane rework + Exact / Relative date tabs + structured updates**,
+   after 4.
 6. **Navigation batch:** recenter + project jumper, click "Hold upstream",
    packed Future rows, bring TTasks to front, Logbook + Archive. Independent, so
    it can slot in anywhere.
 7. **Investigations:** native markdown editor (fix the clipping alone sooner if
    it keeps biting), portable engine + server.
 
+- `[ ]` **Structured task updates, separate from the description** ⚖ —
+  *(feedback 2026-12-08)* Taylor hand-writes dated updates (date headings,
+  newest first) into the detail-pane notes, and wants structure for that while
+  the original details stay open to edit. No settled solution yet. Suggested:
+  one note body with a description on top and an `## Updates` section below; an
+  "Add update" box that stamps date and time and inserts newest first; the pane
+  shows the two separately. Stays plain markdown, readable without the plugin.
+  Decide how existing hand-written date headings are picked up. This pulls
+  forward "Activity log on tasks" (section F); design them as one. Do it with
+  the detail pane rework.
+  - **Requirement (Taylor):** a fallback for hand-altered notes. Proposed: the
+    note is the source of truth and parsing is lenient; no recognised section
+    means the whole body is description; unrecognised text under Updates is
+    shown as written; "Add update" only inserts and never reorders, reformats
+    or deletes (creating the section if missing); raw editing of the whole body
+    stays available. Test against mangled notes: renamed or duplicated heading,
+    bad dates, headings inside code blocks, text after the section.
+- `[ ]` **New Task modal: dock Cancel / Create at the bottom** — *(feedback
+  2026-12-08)* the footer scrolls with the form; it should stay visible while
+  the fields scroll above it. Disabling Create until there's a title already
+  works (`CreateTaskModal.ts`, `!this.formValues.name.trim()`); keep it. Check
+  with the mobile keyboard open. A quick fix (step 1 of the working order).
 - `[ ]` **Today list needs a status indicator** — *(feedback 2026-12-08)* rows
   don't show status; the dot is priority (`TaskRow`, `.tt-priority-dot`).
   Suggested: a status badge or icon that can't be mistaken for the priority
