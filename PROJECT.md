@@ -533,8 +533,9 @@ under section F):
    daily pain. *(Mockup drafted 2026-12-08: Today / Agenda / Catch-up
    canvas, https://claude.ai/artifact/8Bdk4GUSPtXAfetMZxaXiq.)*
    **Decided (Taylor, 2026-12-09):**
-   - **Today** = Open projects (only when any are open; compact rows with
-     progress + next ready task) → In progress → Due (overdue capped at 3 with
+   - **Today** = Open projects (only when any are open; drawn as area-tinted
+     cards in a grid, not rows, so they never read as tasks: progress, counts
+     such as overdue / at risk / on hold, next ready task) → In progress → Due (overdue capped at 3 with
      "Review all", then due today) → Next up (about 5 ready tasks).
    - **Next up ranking:** dated tasks (explicit or projected) above undated;
      within each, priority, then how many tasks it unblocks.
