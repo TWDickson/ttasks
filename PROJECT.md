@@ -531,9 +531,20 @@ under section F):
    it.
 3. **Today / Agenda redesign + guided catch-up** (mock up first). The biggest
    daily pain. *(Mockup drafted 2026-12-08: Today / Agenda / Catch-up
-   canvas, https://claude.ai/artifact/8Bdk4GUSPtXAfetMZxaXiq. Awaiting
-   Taylor's answers on section order, Next-up ranking, Agenda starting at
-   tomorrow, and staged-vs-immediate catch-up writes.)*
+   canvas, https://claude.ai/artifact/8Bdk4GUSPtXAfetMZxaXiq.)*
+   **Decided (Taylor, 2026-12-09):**
+   - **Today** = Open projects (only when any are open; compact rows with
+     progress + next ready task) → In progress → Due (overdue capped at 3 with
+     "Review all", then due today) → Next up (about 5 ready tasks).
+   - **Next up ranking:** dated tasks (explicit or projected) above undated;
+     within each, priority, then how many tasks it unblocks.
+   - **Agenda is renamed Forecast** and starts at tomorrow, so it no longer
+     overlaps Today. Overdue and No date become collapsed strips (Overdue gets
+     a Triage action into catch-up).
+   - **Catch-up stages every choice and writes once on Apply** (whole pass
+     undoable). It covers slipped dates, stale In progress, and
+     finished-but-never-ticked (everything downstream done); tasks with no
+     project are **out** of scope.
 4. **Design session: task model** (Status / Area / Labels), including `Future`
    write-forward.
 5. **Detail pane rework + Exact / Relative date tabs + structured updates**,
