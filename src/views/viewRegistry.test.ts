@@ -65,28 +65,24 @@ describe('blocked builtin view', () => {
 	});
 });
 
-describe('today/agenda builtin views — active status substitution', () => {
-	function todayStatusCondition(settings: Parameters<typeof getRegisteredTaskViews>[0]) {
-		const today = getRegisteredTaskViews(settings).find((v) => v.id === 'today');
-		const orGroup = today?.query.filter.conditions.find(
-			(c): c is Extract<typeof c, { logic: string }> => 'logic' in c,
-		);
-		return orGroup?.conditions.find(
-			(c): c is Extract<typeof c, { field: string }> => 'field' in c && c.field === 'status',
-		);
-	}
-
-	it('filters Today on the default start status with default settings', () => {
-		expect(todayStatusCondition(DEFAULT_SETTINGS)).toMatchObject({ field: 'status', operator: 'is', value: 'In Progress' });
+describe('today/forecast builtin views', () => {
+	it('Today renders its own sections over every open task', () => {
+		const today = getRegisteredTaskViews(DEFAULT_SETTINGS).find((v) => v.id === 'today');
+		expect(today?.renderer).toBe('today');
+		expect(today?.query.filter.conditions).toEqual([{ field: 'is_complete', operator: 'is', value: false }]);
 	});
 
-	it('substitutes a user-configured start status into Today and Agenda', () => {
+	it('the agenda view is named Forecast and keeps its id', () => {
+		const forecast = getRegisteredTaskViews(DEFAULT_SETTINGS).find((v) => v.id === 'agenda');
+		expect(forecast?.name).toBe('Forecast');
+		expect(forecast?.renderer).toBe('agenda');
+	});
+
+	it('substitutes a user-configured start status into Forecast', () => {
 		const settings = {
 			...DEFAULT_SETTINGS,
 			quickActions: { ...DEFAULT_SETTINGS.quickActions, startStatus: 'Doing' },
 		};
-		expect(todayStatusCondition(settings)).toMatchObject({ field: 'status', operator: 'is', value: 'Doing' });
-
 		const agenda = getRegisteredTaskViews(settings).find((v) => v.id === 'agenda');
 		expect(agenda?.query.activeStatusBucket).toBe('Doing');
 	});

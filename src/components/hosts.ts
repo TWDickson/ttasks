@@ -15,6 +15,7 @@ import type { ImportPlan } from '../integration/taskImportPlan';
 import type { NotesPolicy, TaskJsonMode, TaskJsonValidValues } from '../integration/taskJsonExport';
 import type { SharePayloadFormat } from '../integration/sharePreamble';
 import type { DerivedStateContext } from '../integration/taskDerivedState';
+import type { ResolvedTaskDate } from '../store/taskSchedule';
 
 /**
  * Host interfaces (AR-8): what each plugin-facing component may ask of the
@@ -99,6 +100,8 @@ export interface BoardHost extends GraphHost {
 	confirm(options: ConfirmModalOptions): Promise<boolean>;
 	openGraphFullscreen(props: Omit<GraphExpandProps, 'host'>): void;
 	editSmartList(viewId: string): void;
+	/** Opens guided catch-up; `paths` narrows it to those tasks. */
+	openCatchUp(paths?: string[]): void;
 }
 
 /** The settings the detail pane reads (field options, colours, calendar). */
@@ -160,6 +163,17 @@ export interface CreateTaskHost {
 export interface FocusUntilHost {
 	readonly settings: Readonly<Pick<TTasksSettings, 'pomodoro'>>;
 	readonly pomodoroService: Pick<PomodoroService, 'startUntil'>;
+}
+
+/** Guided catch-up (CatchUpModal). Writes only on Apply. */
+export interface CatchUpHost {
+	/** Only the stale threshold: "in progress for N days" uses the reminder's setting. */
+	readonly settings: { readonly reminders: Readonly<Pick<TTasksSettings['reminders'], 'staleThresholdDays'>> };
+	readonly statusPolicy: StatusPolicy;
+	readonly taskStore: Pick<TaskStore, 'tasks' | 'getByPath' | 'update' | 'setStatus' | 'completeAndRecur'>;
+	/** The dependency-chain schedule for the whole store. */
+	taskSchedule(): Map<string, ResolvedTaskDate>;
+	notify(message: string): void;
 }
 
 /** Which parts of an import plan to apply; each defaults to on. */

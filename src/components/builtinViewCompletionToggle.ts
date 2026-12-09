@@ -8,7 +8,7 @@ const INCOMPLETE_ONLY_CONDITION: FilterCondition = {
 };
 
 export function canToggleBuiltinCompleted(view: Pick<RegisteredTaskViewDefinition, 'id' | 'source'>): boolean {
-	return view.source === 'builtin' && view.id !== 'logbook' && view.id !== 'kanban';
+	return view.source === 'builtin' && view.id !== 'logbook' && view.id !== 'kanban' && view.id !== 'today';
 }
 
 export function defaultCompletedVisibility(view: Pick<RegisteredTaskViewDefinition, 'id' | 'source'>): boolean {

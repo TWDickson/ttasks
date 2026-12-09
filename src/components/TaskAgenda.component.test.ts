@@ -1,6 +1,6 @@
 // @vitest-environment jsdom
 import { describe, expect, it, vi } from 'vitest';
-import { render, screen } from '@testing-library/svelte';
+import { fireEvent, render, screen } from '@testing-library/svelte';
 import { writable, type Writable } from 'svelte/store';
 import TaskAgenda from './TaskAgenda.svelte';
 import type { Task } from '../types';
@@ -78,5 +78,51 @@ describe('TaskAgenda.svelte', () => {
 	it('renders no checkbox when not selectable', () => {
 		renderAgenda([{ key: 'today', tasks: [buildTask({ name: 'Plain task' })] }]);
 		expect(screen.queryByRole('checkbox')).toBeNull();
+	});
+});
+
+describe('TaskAgenda.svelte — Forecast mode', () => {
+	function renderForecast(groupList: TaskGroup[], extra: { onOpenToday?: () => void; onCatchUp?: (paths?: string[]) => void } = {}) {
+		render(TaskAgenda, {
+			props: {
+				groups: writable<TaskGroup[]>(groupList),
+				palette: buildBadgePalette({}),
+				activeTaskPath: writable<string | null>(null),
+				onOpen: vi.fn(),
+				forecast: true,
+				...extra,
+			},
+		});
+	}
+
+	it('folds overdue and no-date into strips and points Today at the Today view', async () => {
+		const onOpenToday = vi.fn();
+		renderForecast([
+			{ key: 'overdue', tasks: [buildTask({ path: 'a.md', name: 'Slipped' })] },
+			{ key: 'today', tasks: [buildTask({ path: 'b.md', name: 'Due now' })] },
+			{ key: 'tomorrow', tasks: [buildTask({ path: 'c.md', name: 'Ahead' })] },
+			{ key: 'no-date', tasks: [buildTask({ path: 'd.md', name: 'Someday' })] },
+		], { onOpenToday });
+		expect(screen.getByText('Ahead')).toBeInTheDocument();
+		expect(screen.getByText('1 overdue')).toBeInTheDocument();
+		expect(screen.queryByText('Slipped')).not.toBeInTheDocument();
+		expect(screen.queryByText('Due now')).not.toBeInTheDocument();
+		expect(screen.queryByText('Someday')).not.toBeInTheDocument();
+		await fireEvent.click(screen.getByRole('button', { name: 'Open Today' }));
+		expect(onOpenToday).toHaveBeenCalled();
+	});
+
+	it('Show opens a folded bucket and Triage hands its tasks to catch-up', async () => {
+		const onCatchUp = vi.fn();
+		renderForecast([{ key: 'overdue', tasks: [buildTask({ path: 'a.md', name: 'Slipped' })] }], { onCatchUp });
+		await fireEvent.click(screen.getByRole('button', { name: 'Show' }));
+		expect(screen.getByText('Slipped')).toBeInTheDocument();
+		await fireEvent.click(screen.getByRole('button', { name: 'Triage' }));
+		expect(onCatchUp).toHaveBeenCalledWith(['a.md']);
+	});
+
+	it('says nothing is scheduled when only folded buckets have tasks', () => {
+		renderForecast([{ key: 'no-date', tasks: [buildTask({ path: 'd.md' })] }]);
+		expect(screen.getByText('Nothing scheduled ahead.')).toBeInTheDocument();
 	});
 });

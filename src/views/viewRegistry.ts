@@ -11,6 +11,7 @@ import {
 	RENDERER_GRAPH,
 	RENDERER_KANBAN,
 	RENDERER_LIST,
+	RENDERER_TODAY,
 } from '../constants';
 
 export interface RegisteredTaskViewDefinition extends CustomTaskViewDefinition {
@@ -65,28 +66,19 @@ const BUILTIN_TASK_VIEWS: RegisteredTaskViewDefinition[] = [
 		id: 'today',
 		name: 'Today',
 		icon: 'calendar-check',
-		renderer: RENDERER_LIST,
+		// Sections (projects, in progress, due, next up) come from
+		// query/todayPlan.ts, so the query only narrows to open work; the toolbar
+		// filters still apply on top.
+		renderer: RENDERER_TODAY,
 		query: {
 			filter: {
 				logic: 'and',
 				conditions: [
-					{
-						logic: 'or',
-						conditions: [
-							{ field: 'due_date', operator: 'is', value: 'today' },
-							// Value substituted to the configured start status by applyStartStatus.
-							{ field: 'status', operator: 'is', value: 'In Progress' },
-						],
-					},
 					{ field: 'is_complete', operator: 'is', value: false },
 				],
 			},
-			sort: [
-				{ field: 'priority', direction: 'asc' },
-				{ field: 'due_time', direction: 'asc' },
-			],
+			sort: [],
 			group: { kind: 'none' },
-			readyFirst: true,
 		},
 		presentation: { hierarchy: 'flat', graphMode: 'dependency' },
 		source: 'builtin',
@@ -127,9 +119,12 @@ const BUILTIN_TASK_VIEWS: RegisteredTaskViewDefinition[] = [
 		source: 'builtin',
 	},
 	{
+		// Renamed Forecast (Taylor, 2026-12-09): it's what's scheduled from
+		// tomorrow on, so it no longer overlaps Today. The id stays 'agenda' so
+		// saved settings (hidden views, status-bar target) keep pointing at it.
 		id: 'agenda',
-		name: 'Agenda',
-		icon: 'calendar',
+		name: 'Forecast',
+		icon: 'calendar-range',
 		renderer: RENDERER_AGENDA,
 		query: {
 			filter: {
@@ -309,6 +304,8 @@ function iconForRenderer(renderer: TaskViewRenderer): string {
 			return 'calendar';
 		case 'graph':
 			return 'git-branch-plus';
+		case 'today':
+			return 'calendar-check';
 		case 'list':
 		default:
 			return 'list';
@@ -335,22 +332,11 @@ function applyBlockStatus(view: RegisteredTaskViewDefinition, blockStatus: strin
 
 /**
  * Substitutes the user-configured start ("in progress") status into the
- * built-in Today/Agenda views, so work underway surfaces there regardless of
- * due date — not just tasks due exactly today. Today's condition is authored
- * against the default `'In Progress'` name inside a nested OR group; Agenda
- * uses the same status to promote a task into the "Today" date bucket.
+ * built-in Forecast (`agenda`) view, which uses it to promote work underway
+ * into the "Today" date bucket — the bucket Forecast folds away, because Today
+ * already lists it.
  */
 function applyStartStatus(view: RegisteredTaskViewDefinition, startStatus: string): RegisteredTaskViewDefinition {
-	if (view.id === 'today') {
-		for (const condition of view.query.filter.conditions) {
-			if (!('logic' in condition)) continue;
-			for (const inner of condition.conditions) {
-				if ('field' in inner && inner.field === 'status' && inner.operator === 'is') {
-					inner.value = startStatus;
-				}
-			}
-		}
-	}
 	if (view.id === 'agenda') {
 		view.query.activeStatusBucket = startStatus;
 	}

@@ -7,7 +7,12 @@ import type { PomodoroAlertSound } from '../integration/pomodoroSounds';
 import type { SharePayloadFormat, ShareOutputFormat, SharePreamblePreset, SharePreamblePresetId } from '../integration/sharePreamble';
 export type FabPosition = 'right' | 'left' | 'hidden';
 export type QuickActionId = 'none' | 'start' | 'complete' | 'block' | 'defer';
-export type TaskViewRenderer = 'list' | 'kanban' | 'agenda' | 'graph' | 'archive';
+/**
+ * How a view draws its tasks. `'today'` is built-in only: it isn't in the set a
+ * stored custom view may hold (`TASK_VIEW_RENDERERS`), because its sections are
+ * fixed rather than driven by the query's grouping.
+ */
+export type TaskViewRenderer = 'list' | 'kanban' | 'agenda' | 'graph' | 'archive' | 'today';
 export type LogbookRendererMode = 'list' | 'kanban';
 export type OverviewGraphGrouping = 'project' | 'dependency' | 'none';
 

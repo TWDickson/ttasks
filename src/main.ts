@@ -1,7 +1,7 @@
 import { createDeviceStore, type DeviceStore } from './utils/deviceStore';
 import { repeatFromContract } from './integration/repeatContract';
 import { getLanguage, MarkdownRenderer, Menu, Notice, Platform, Plugin, setIcon, setTooltip, TFile, type Component } from 'obsidian';
-import { setLocale } from './i18n';
+import { setLocale, t } from './i18n';
 import { get, writable, type Writable } from 'svelte/store';
 import {
 	type QuickActionId,
@@ -26,9 +26,10 @@ import { createBoardStateService, type BoardStateStores } from './store/BoardSta
 import { resolveTaskViewId } from './views/viewRegistry';
 import { repairPluginLeaves } from './views/leafHygiene';
 import { CreateTaskModal, type CreateTaskOptions } from './modals/CreateTaskModal';
-import type { BoardHost, CreateTaskHost, DetailHost, FocusUntilHost, ImportResult, ImportSelection, ShareSyncHost } from './components/hosts';
+import type { BoardHost, CatchUpHost, CreateTaskHost, DetailHost, FocusUntilHost, ImportResult, ImportSelection, ShareSyncHost } from './components/hosts';
 import { confirmModal, type ConfirmModalOptions } from './modals/confirmModal';
 import { GraphExpandModal, type GraphExpandProps } from './modals/GraphExpandModal';
+import { CatchUpModal } from './modals/CatchUpModal';
 import { editSmartList } from './views/smartListActions';
 import { promoteTaskToTTasks } from './integration/promoteTaskToTTasks';
 import { FocusUntilModal } from './modals/FocusUntilModal';
@@ -77,7 +78,7 @@ import type { SettingsHost } from './types/settingsHost';
 
 export type BoardViewMode = string;
 
-export default class TTasksPlugin extends Plugin implements BoardHost, DetailHost, CreateTaskHost, FocusUntilHost, ShareSyncHost, CliHost {
+export default class TTasksPlugin extends Plugin implements BoardHost, DetailHost, CreateTaskHost, FocusUntilHost, ShareSyncHost, CatchUpHost, CliHost {
 	// `declare`: narrows the base Plugin's `settings?: unknown` (Obsidian 1.13 typings) without emitting a field.
 	declare settings: TTasksSettings;
 	taskStore!: TaskStore;
@@ -191,6 +192,12 @@ export default class TTasksPlugin extends Plugin implements BoardHost, DetailHos
 			id: 'open-board',
 			name: 'Open board',
 			callback: () => this.openBoard(),
+		});
+
+		this.addCommand({
+			id: 'catch-up',
+			name: t('catchUp.command'),
+			callback: () => this.openCatchUp(),
 		});
 
 		this.addCommand({
@@ -1065,6 +1072,10 @@ export default class TTasksPlugin extends Plugin implements BoardHost, DetailHos
 
 	openGraphFullscreen(props: Omit<GraphExpandProps, 'host'>): void {
 		new GraphExpandModal(this.app, { ...props, host: this }).open();
+	}
+
+	openCatchUp(paths?: string[]): void {
+		new CatchUpModal(this.app, this, paths).open();
 	}
 
 	editSmartList(viewId: string): void {

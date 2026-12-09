@@ -1,0 +1,215 @@
+/**
+ * Guided catch-up (feedback 2026-12-08, design decided 2026-12-09).
+ *
+ * A walk-through for bulk fixes, one task at a time. Which tasks:
+ *
+ * - **Slipped** — the effective due date (explicit, else projected) has passed.
+ * - **Stale** — in the start status for at least the stale-reminder threshold.
+ * - **Finished but never ticked** — every task that depended on it is done.
+ *
+ * Tasks with no project are walked like any other, but having no project is
+ * not itself a reason to be in the queue (Taylor, 2026-12-09).
+ *
+ * The queue goes project by project, and within a project **upstream first**,
+ * so a new date reaches the chain before its dependents come up.
+ *
+ * Decisions are **staged** and written together on Apply (Taylor,
+ * 2026-12-09), so a whole pass can be abandoned without touching a note.
+ *
+ * Pure: no Obsidian or plugin dependencies. `today` is injected (DT-1).
+ */
+import type { Task } from '../types';
+import { normalizeTaskPath } from '../store/graph/taskGraph';
+import { effectiveDueDate, type ResolvedTaskDate } from '../store/taskSchedule';
+import { addDaysLocal, daysBetweenLocal, weekdayOfLocal } from '../utils/dateUtils';
+
+export type CatchUpReason = 'slipped' | 'stale' | 'finished';
+
+export interface CatchUpItem {
+	task: Task;
+	reasons: CatchUpReason[];
+	/** Effective due date (explicit or projected). */
+	due: string | null;
+	/** True when `due` is projected from the dependency chain, not set. */
+	projected: boolean;
+	/** Open tasks that list this one in `depends_on`. */
+	waitingCount: number;
+	/** Days in the start status, for a stale task. */
+	staleDays: number | null;
+	project: Task | null;
+}
+
+export interface CatchUpInput {
+	allTasks: Task[];
+	schedule: Map<string, ResolvedTaskDate>;
+	startStatus: string;
+	today: string;
+	/** `settings.reminders.staleThresholdDays`. */
+	staleThresholdDays: number;
+	/** Narrow the queue to these tasks (a project card, Forecast's Overdue strip). */
+	paths?: readonly string[];
+}
+
+function byName(a: Task, b: Task): number {
+	return a.name.localeCompare(b.name);
+}
+
+export function buildCatchUpQueue(input: CatchUpInput): CatchUpItem[] {
+	const { allTasks, schedule, startStatus, today, staleThresholdDays } = input;
+	const only = input.paths ? new Set(input.paths) : null;
+	const byPath = new Map(allTasks.map((task) => [task.path, task]));
+
+	// Who depends on whom, from the whole store.
+	const dependents = new Map<string, Task[]>();
+	for (const task of allTasks) {
+		for (const dep of task.depends_on) {
+			const path = normalizeTaskPath(dep);
+			if (!path) continue;
+			const list = dependents.get(path) ?? [];
+			list.push(task);
+			dependents.set(path, list);
+		}
+	}
+
+	const items: CatchUpItem[] = [];
+	for (const task of allTasks) {
+		if (task.type !== 'task' || task.is_complete) continue;
+		if (only && !only.has(task.path)) continue;
+		const reasons: CatchUpReason[] = [];
+		const due = effectiveDueDate(task, schedule.get(task.path));
+		if (due && due < today) reasons.push('slipped');
+
+		let staleDays: number | null = null;
+		if (task.status === startStatus && task.status_changed) {
+			const days = daysBetweenLocal(task.status_changed, today);
+			if (days >= staleThresholdDays) {
+				reasons.push('stale');
+				staleDays = days;
+			}
+		}
+
+		const downstream = dependents.get(task.path) ?? [];
+		if (downstream.length > 0 && downstream.every((dep) => dep.is_complete)) reasons.push('finished');
+
+		if (reasons.length === 0) continue;
+		const parentPath = normalizeTaskPath(task.parent_task);
+		const parent = parentPath ? byPath.get(parentPath) ?? null : null;
+		items.push({
+			task,
+			reasons,
+			due,
+			projected: !!due && !task.due_date,
+			waitingCount: downstream.filter((dep) => !dep.is_complete).length,
+			staleDays,
+			project: parent?.type === 'project' ? parent : null,
+		});
+	}
+
+	// Upstream first: depth = the longest chain of queued dependencies above a task.
+	const queued = new Map(items.map((item) => [item.task.path, item]));
+	const depth = new Map<string, number>();
+	const visiting = new Set<string>();
+	function depthOf(path: string): number {
+		const known = depth.get(path);
+		if (known !== undefined) return known;
+		if (visiting.has(path)) return 0; // a cycle: break it here
+		visiting.add(path);
+		let d = 0;
+		for (const dep of queued.get(path)?.task.depends_on ?? []) {
+			const depPath = normalizeTaskPath(dep);
+			if (depPath && queued.has(depPath)) d = Math.max(d, depthOf(depPath) + 1);
+		}
+		visiting.delete(path);
+		depth.set(path, d);
+		return d;
+	}
+
+	const projectKey = (item: CatchUpItem) => item.project?.name ?? null;
+	return items.sort((a, b) => {
+		const pa = projectKey(a);
+		const pb = projectKey(b);
+		if (pa !== pb) {
+			if (pa === null) return 1; // no project last
+			if (pb === null) return -1;
+			return pa.localeCompare(pb);
+		}
+		return depthOf(a.task.path) - depthOf(b.task.path)
+			|| (a.due ?? '9999').localeCompare(b.due ?? '9999')
+			|| byName(a.task, b.task);
+	});
+}
+
+// ── Decisions ────────────────────────────────────────────────────────────────
+
+export type CatchUpDecision =
+	| { kind: 'done' }
+	| { kind: 'due'; date: string }
+	| { kind: 'clear-date' }
+	| { kind: 'status'; status: string }
+	| { kind: 'skip' };
+
+export interface StagedDecision {
+	path: string;
+	decision: CatchUpDecision;
+}
+
+/** The quick dates offered for a new due date. */
+export interface CatchUpDateChoices {
+	tomorrow: string;
+	/** The coming Monday (a week out when today is Monday). */
+	nextMonday: string;
+	inTwoWeeks: string;
+}
+
+export function catchUpDateChoices(today: string): CatchUpDateChoices {
+	const toMonday = ((1 - weekdayOfLocal(today) + 7) % 7) || 7;
+	return {
+		tomorrow: addDaysLocal(today, 1),
+		nextMonday: addDaysLocal(today, toMonday),
+		inTwoWeeks: addDaysLocal(today, 14),
+	};
+}
+
+export interface ApplyDeps {
+	getTask: (path: string) => Task | undefined;
+	complete: (task: Task) => Promise<unknown>;
+	update: (path: string, updates: Partial<Task>) => Promise<void>;
+	setStatus: (task: Task, status: string) => Promise<void>;
+}
+
+export interface ApplyResult {
+	applied: number;
+	failed: number;
+}
+
+/**
+ * Write the staged decisions, in the order they were made. A task that has
+ * gone away, or a write that throws, is counted as failed and the rest still
+ * run. Skips write nothing.
+ */
+export async function applyCatchUpDecisions(staged: readonly StagedDecision[], deps: ApplyDeps): Promise<ApplyResult> {
+	let applied = 0;
+	let failed = 0;
+	for (const { path, decision } of staged) {
+		if (decision.kind === 'skip') continue;
+		const task = deps.getTask(path);
+		if (!task) { failed++; continue; }
+		try {
+			switch (decision.kind) {
+				case 'done': await deps.complete(task); break;
+				case 'due': await deps.update(path, { due_date: decision.date }); break;
+				case 'clear-date': await deps.update(path, { due_date: null, due_time: null }); break;
+				case 'status': await deps.setStatus(task, decision.status); break;
+			}
+			applied++;
+		} catch {
+			failed++;
+		}
+	}
+	return { applied, failed };
+}
+
+/** How many staged decisions will write something. */
+export function countWrites(staged: readonly StagedDecision[]): number {
+	return staged.filter((entry) => entry.decision.kind !== 'skip').length;
+}

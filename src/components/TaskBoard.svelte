@@ -8,6 +8,7 @@
 	import TaskList from './TaskList.svelte';
 	import TaskKanban from './TaskKanban.svelte';
 	import TaskAgenda from './TaskAgenda.svelte';
+	import TaskToday from './TaskToday.svelte';
 	import TaskGraph from './TaskGraph.svelte';
 	import { createTaskQuery } from '../query/useTaskQuery';
 	import { buildTaskSchedule, type ResolvedTaskDate } from '../store/taskSchedule';
@@ -47,6 +48,7 @@ import { localDateString, resolveWeekStart, type WeekStart } from '../utils/date
 		RENDERER_GRAPH,
 		RENDERER_KANBAN,
 		RENDERER_LIST,
+		RENDERER_TODAY,
 		type RendererType,
 	} from '../constants';
 
@@ -323,8 +325,9 @@ import { localDateString, resolveWeekStart, type WeekStart } from '../utils/date
 		holdStatus: statusPolicy.hold,
 		futureStatus: statusPolicy.future,
 	};
+	$: impediments = computeImpediments($tasks, impedimentStatuses);
 	$: impedimentBadges = buildImpedimentBadges(
-		computeImpediments($tasks, impedimentStatuses),
+		impediments,
 		impedimentStatuses,
 		buildTaskRefIndex($tasks),
 		palette,
@@ -596,8 +599,33 @@ import { localDateString, resolveWeekStart, type WeekStart } from '../utils/date
 						loadArchived={() => host.archiveService.loadArchivedTasks()}
 						restoreArchived={(path) => host.archiveService.restoreTask(path)}
 					/>
+				{:else if currentRenderer === RENDERER_TODAY}
+					<TaskToday
+						onOpenCaptured={openCapturedTask}
+						onHoverPreview={triggerHoverPreview}
+						groups={groupedTasks}
+						allTasks={$tasks}
+						{schedule}
+						{impediments}
+						{impedimentBadges}
+						startStatus={statusPolicy.start}
+						onCatchUp={(paths) => host.openCatchUp(paths)}
+						{palette}
+						{activeTaskPath}
+						onOpen={(path) => {
+							focusedTaskPath.set(path);
+							host.taskStore.openDetail(path);
+						}}
+						onContextMenu={openContextMenu}
+						selectable={true}
+						selectedPaths={$selectedPaths}
+						onSelect={handleSelect}
+					/>
 				{:else if currentRenderer === RENDERER_AGENDA}
 					<TaskAgenda
+						forecast={currentView.source === 'builtin' && currentView.id === 'agenda'}
+						onOpenToday={() => currentViewId.set(resolveTaskViewId(host.settings, 'today'))}
+						onCatchUp={(paths) => host.openCatchUp(paths)}
 						onOpenCaptured={openCapturedTask}
 						onHoverPreview={triggerHoverPreview}
 						groups={groupedTasks}
@@ -615,7 +643,7 @@ import { localDateString, resolveWeekStart, type WeekStart } from '../utils/date
 						onSelect={handleSelect}
 					/>
 				{/if}
-				{#if (currentRenderer === RENDERER_LIST || currentRenderer === RENDERER_AGENDA) && $selectedPaths.size > 0}
+				{#if (currentRenderer === RENDERER_LIST || currentRenderer === RENDERER_AGENDA || currentRenderer === RENDERER_TODAY) && $selectedPaths.size > 0}
 					<BatchActionBar
 						selectedCount={$selectedPaths.size}
 						{eligibility}

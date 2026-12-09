@@ -11,7 +11,7 @@ import { PomodoroService } from '../src/store/PomodoroService';
 import { DEFAULT_POMODORO_CONFIG } from '../src/integration/pomodoro';
 import type { PomodoroSettings } from '../src/settings/types';
 import { normalizeColorMap } from '../src/settings/defaults';
-import type { BoardHost, BoardSettings, CreateTaskHost, DetailHost, DetailSettings, FocusUntilHost, ShareSyncHost, ShareSyncSettings } from '../src/components/hosts';
+import type { BoardHost, BoardSettings, CatchUpHost, CreateTaskHost, DetailHost, DetailSettings, FocusUntilHost, ShareSyncHost, ShareSyncSettings } from '../src/components/hosts';
 import { MarkdownRenderer } from './obsidian-shim';
 import type { TaskRecordType } from '../src/types';
 import type { CreateTaskOptions } from '../src/modals/CreateTaskModal';
@@ -19,6 +19,7 @@ import { buildStatusPolicy, type StatusPolicy, type StatusPolicySettings } from 
 import type { BadgeColorSettings } from '../src/utils/badgePalette';
 import { SHARE_PREAMBLE_PRESETS } from '../src/integration/sharePreamble';
 import { buildTaskRefIndex, resolveTaskRef } from '../src/utils/taskRef';
+import { buildTaskSchedule } from '../src/store/taskSchedule';
 
 const COMPLETION_STATUS = 'Done';
 
@@ -275,7 +276,7 @@ export type RigSettings = Record<string, unknown>
 	& BoardSettings
 	& DetailSettings
 	& ShareSyncSettings
-	& { pomodoro: PomodoroSettings };
+	& { pomodoro: PomodoroSettings; reminders: { staleThresholdDays: number } };
 
 export interface RigPlugin {
 	app: Record<string, unknown>;
@@ -298,6 +299,8 @@ export interface RigPlugin {
 	promoteCapturedTask: BoardHost['promoteCapturedTask'];
 	confirm: BoardHost['confirm'];
 	openGraphFullscreen: BoardHost['openGraphFullscreen'];
+	openCatchUp: BoardHost['openCatchUp'];
+	taskSchedule: CatchUpHost['taskSchedule'];
 	editSmartList: BoardHost['editSmartList'];
 	renderMarkdown: DetailHost['renderMarkdown'];
 	openFocusUntil: DetailHost['openFocusUntil'];
@@ -455,6 +458,7 @@ export function buildRigPlugin(options: RigPluginOptions = {}): RigPlugin {
 				systemNotification: false,
 				confirmQuitWhileRunning: true,
 			},
+			reminders: { staleThresholdDays: 7 },
 	};
 
 	// Real vault settings win over rig defaults; defaults backfill anything
@@ -505,6 +509,9 @@ export function buildRigPlugin(options: RigPluginOptions = {}): RigPlugin {
 			return true;
 		},
 		openGraphFullscreen: () => console.info('[rig] openGraphFullscreen'),
+		// test-rig/main.ts swaps in the real CatchUpModal.
+		openCatchUp: (paths?: string[]) => console.info('[rig] openCatchUp', paths),
+		taskSchedule: () => buildTaskSchedule(get(tasks)),
 		editSmartList: (viewId: string) => console.info('[rig] editSmartList', viewId),
 		renderMarkdown: (markdown, el, sourcePath, component) => MarkdownRenderer.render({}, markdown, el, sourcePath, component),
 		openFocusUntil: (taskPath: string, taskName: string) => console.info('[rig] openFocusUntil', taskPath, taskName),
@@ -551,3 +558,4 @@ export const rigPluginIsDetailHost = (plugin: RigPlugin): DetailHost => plugin;
 export const rigPluginIsCreateTaskHost = (plugin: RigPlugin): CreateTaskHost => plugin;
 export const rigPluginIsFocusUntilHost = (plugin: RigPlugin): FocusUntilHost => plugin;
 export const rigPluginIsShareSyncHost = (plugin: RigPlugin): ShareSyncHost => plugin;
+export const rigPluginIsCatchUpHost = (plugin: RigPlugin): CatchUpHost => plugin;

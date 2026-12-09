@@ -217,7 +217,7 @@ function renderStatusBarSettings(containerEl: HTMLElement, plugin: TTasksPlugin)
 		.setName('Click opens')
 		.setDesc('Which view opens when you click the status-bar item.')
 		.addDropdown((dropdown) => {
-			dropdown.addOption('agenda', 'Agenda');
+			dropdown.addOption('agenda', 'Forecast');
 			dropdown.addOption('today', 'Today');
 			dropdown.addOption('board', 'Board (current view)');
 			dropdown.setValue(plugin.settings.statusBar.clickTarget);

@@ -38,7 +38,7 @@ thread closes or a decision is worth preserving.
 | `npm run test:coverage` | Tests with v8 coverage → `coverage/` (HTML). Visibility only; CI posts the summary. |
 | `npm run check:all` | `check` + `rig:smoke` — **the full CI equivalent**. |
 | `npm run rig` | Visual rig at localhost:5199. |
-| `npm run rig:smoke` | Boots the rig headless, asserts all 11 scenes mount. |
+| `npm run rig:smoke` | Boots the rig headless, asserts all 13 scenes mount. |
 | `npm run rig:shots` | Desktop/mobile × dark/light screenshot matrix. |
 | `npm run rig:sync-css` | Refresh vendored CSS after an Obsidian or theme update. |
 
@@ -214,7 +214,7 @@ asserted against every host interface (`CreateTaskHost`, `FocusUntilHost`,
 lacks fails `tsc`. No modal may import `TTasksPlugin` (boundary-tested). The
 only cast left is `plugin.app as never` — the rig has no `App`.
 
-`npm run rig:smoke` backs that up — it boots all 11 scenes (six views, the detail pane, and four overlays) headless and fails
+`npm run rig:smoke` backs that up — it boots all 13 scenes (seven views, the detail pane, and five overlays) headless and fails
 on an uncaught exception or a view that never signals `data-rig-ready`. It runs
 in CI, and it tolerates stubbed CSS (mounting is a JS property, not a visual
 one). **When you change what components read off the plugin, update

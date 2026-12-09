@@ -28,7 +28,7 @@ one-liner here. Open items keep their full rationale; closed ones don't.
 | --- | --- |
 | Version | `0.2.3` published 2026-10-23 (link-alias refresh on rename, form-control labels); `main` is 10+ commits ahead, unreleased (→ 0.2.4). Rows below name the first version carrying each change. Not on the community list — deliberate |
 | Tests | **2024 passing, 161 files** (`npm run check` = lint → build → test; re-run 2026-11-06) |
-| CI | Green on push/PR/dispatch, Node **22 + 24** matrix; rig smoke covers 11 scenes |
+| CI | Green on push/PR/dispatch, Node **22 + 24** matrix; rig smoke covers 13 scenes |
 | Release | `npm version patch && git push --follow-tags` |
 | Deploy | `npm run build` copies into the vault; `npm run dev` does not |
 | Licence | GPL-3.0-or-later |
@@ -529,7 +529,7 @@ under section F):
    "Status" tooltip, list status indicator, docked New Task buttons.
 2. `[x]` *(done 2026-12-08, unreleased)* **Engine dates everywhere**, with the "At risk" flag. The next step builds on
    it.
-3. **Today / Agenda redesign + guided catch-up** (mock up first). The biggest
+3. `[x]` *(done 2026-12-09, unreleased)* **Today / Agenda redesign + guided catch-up** (mock up first). The biggest
    daily pain. *(Mockup drafted 2026-12-08: Today / Agenda / Catch-up
    canvas, https://claude.ai/artifact/8Bdk4GUSPtXAfetMZxaXiq.)*
    **Decided (Taylor, 2026-12-09):**
@@ -616,7 +616,7 @@ under section F):
   tooltip counts them. Not done: an explicit `at_risk` field in Share/Sync
   exports and lint (`scheduled_end` past `due_date` already shows it), and
   projections still ignore today (an unfinished overdue upstream doesn't push
-  dependents forward). Today still omits overdue — that's step 3. — *(feedback 2026-12-08:
+  dependents forward). Today now lists overdue (step 3). — *(feedback 2026-12-08:
   "Everything should follow the engine practice")*. From reading the code:
   - **Follows it:** view queries (`applyQuery`: filters, sort, group, so Today
     and Agenda) and the CLI `due=` use the explicit due date, else the
@@ -632,7 +632,14 @@ under section F):
     under it) and flag it, e.g. "At risk: earliest finish Dec 15".
   - Likely fix: one shared "effective due / overdue" helper that all of these
     call.
-- `[ ]` **Guided catch-up for slipped tasks** — *(feedback 2026-12-08)* a
+- `[x]` **Guided catch-up for slipped tasks** — *(done 2026-12-09, unreleased)*
+  `CatchUpModal` + `query/catchUpPlan.ts`: slipped, stale In progress (the
+  stale-reminder threshold) and finished-but-never-ticked; project by project,
+  upstream first; Mark done (`completeAndRecur`), Tomorrow / Next Monday / In 2
+  weeks / pick a date, Clear date, Future / Hold, any other status; Skip, Undo;
+  staged until Apply. Opened from Today (summary button, an overdue project
+  count), Forecast's Overdue strip, and the "Catch up on slipped tasks"
+  command. Not done: batch selection (one task at a time only). — *(feedback 2026-12-08)* a
   walk-through for bulk catch-ups and fixes. Suggested: start from the Agenda /
   Today triage action; go project by project in small batches; per task or
   selection offer Done, new date, clear date, Future / Hold, Cancel, Skip; show
@@ -640,7 +647,11 @@ under section F):
   upstream tasks are settled first. Candidate fixes beyond dates: finished but
   never ticked, no project, stale In progress. Related to the parked Evening
   review modal (section F), which assumes the Capacity planner; this doesn't.
-- `[ ]` **Agenda overlaps Today, and Overdue / No date cause overwhelm** ⚖ —
+- `[x]` **Agenda overlaps Today, and Overdue / No date cause overwhelm** —
+  *(done 2026-12-09, unreleased)* the built-in view is **Forecast** (id still
+  `agenda`): Today's bucket becomes an "Open Today" strip, Overdue / Later / No
+  date fold into strips with Show, Overdue adds Triage. Custom agenda-rendered
+  views keep every bucket open. —
   *(feedback 2026-12-08)* many tasks have slipped, and No date alone was 59 in
   the screenshot. Design with the Today item below. Suggested: Today = what to
   work on now; Agenda = what's scheduled ahead. In Agenda, drop No date (or
@@ -654,7 +665,14 @@ under section F):
   work, archived rows marked and restorable, with archiving itself unchanged.
   Note that archived tasks load separately as lightweight summaries (no notes,
   fewer fields), so the combined filters and search have to cope with that.
-- `[ ]` **Today view needs a fuller breakdown** ⚖ — *(feedback 2026-12-08)*
+- `[x]` **Today view needs a fuller breakdown** — *(done 2026-12-09,
+  unreleased)* new `today` renderer (`TaskToday.svelte`, sections from
+  `query/todayPlan.ts`; built-in only, custom views can't pick it). Overdue
+  capped at 3 with Show all; summary and Catch up count in-progress work that
+  slipped too. Not done: a Start button on Next up rows (the mockup had one).
+  Known gap: a status like Cancelled isn't complete in the model, so a
+  Cancelled task can appear in Next up — part of the task-model session (step
+  4). — *(feedback 2026-12-08)*
   Taylor finds it "somewhat useless": a short flat list plus projects. Wanted:
   open projects, open tasks, and ones "we can grab off the top". Read as, to
   confirm: a ready-to-pick-up section (not blocked or held, directly or

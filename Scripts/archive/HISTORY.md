@@ -12,6 +12,33 @@ Full detail for anything summarized here is recoverable from git.
 
 ---
 
+## 2026-12-09 — Today rebuilt, Agenda becomes Forecast, guided catch-up
+
+- **Mocked up first, then decided with Taylor** (design canvas, 2026-12-08/09):
+  Today = Open projects → In progress → Due → Next up; projects are
+  area-tinted **cards** (the one sanctioned exception to "colour lives on the
+  spine") so they never read as tasks, and each attention count (overdue,
+  blocked, at risk, on hold, in progress) toggles a panel of those tasks.
+- **Next up ranks dated before undated** (Taylor: a date, set or projected,
+  means more urgency), then priority, then how many open tasks it releases.
+  Ready = not started, dependencies done, no Blocked/Hold/Future reaching it,
+  start date not in the future.
+- **Today is its own renderer, not a query.** The old Today was a filter (due
+  *is* today or In Progress), which is why slipped, unstarted work vanished.
+  The new one narrows to open tasks and `buildTodayPlan` partitions them, so
+  toolbar filters still apply. `'today'` joins `TaskViewRenderer` but not the
+  set a stored custom view may hold.
+- **Agenda → Forecast**, id kept as `agenda` so hidden-view and status-bar
+  settings still resolve. Forecast-only behaviour sits behind a prop, so
+  custom agenda views are unchanged.
+- **Catch-up writes nothing until Apply** (Taylor's call), so closing the modal
+  abandons a pass. The queue is a snapshot taken on open. Having no project
+  was dropped as a catch-up reason (Taylor); stale In progress reuses the
+  stale-reminder threshold rather than adding a setting. New `CatchUpHost`;
+  `BoardHost.openCatchUp`.
+
+---
+
 ## 2026-11-23 — Graph drag editing, "task before" in the menu, grouped dependency picker
 
 - **Graph #12 shipped as four gestures**, with Taylor deciding the open

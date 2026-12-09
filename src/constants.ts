@@ -61,6 +61,7 @@ export const RENDERER_KANBAN = 'kanban' as const;
 export const RENDERER_AGENDA = 'agenda' as const;
 export const RENDERER_GRAPH = 'graph' as const;
 export const RENDERER_ARCHIVE = 'archive' as const;
+export const RENDERER_TODAY = 'today' as const;
 
 export type RendererType = TaskViewRenderer;
 

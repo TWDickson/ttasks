@@ -38,6 +38,7 @@ const SCENES = [
 	{ name: 'graph', url: '/?view=graph', popover: '.tt-graph-project-filter > button' },
 	{ name: 'timeline', url: '/?view=timeline' },
 	{ name: 'logbook', url: '/?view=logbook' },
+	{ name: 'today', url: '/?view=today' },
 	{ name: 'detail', url: '/?view=list&detail=1', formRoot: '.tt-detail' },
 	{ name: 'modal', url: '/?view=list&modal=1', formRoot: '.tt-create-modal' },
 	{ name: 'pomodoro', url: '/?pomo=focus' },
@@ -48,6 +49,7 @@ const SCENES = [
 	   different tree from Export. */
 	{ name: 'share-export', url: '/?share=1' },
 	{ name: 'share-import', url: '/?share=import' },
+	{ name: 'catch-up', url: '/?view=today&catchup=1', formRoot: '.tt-catchup' },
 ];
 
 /* The two form surfaces also get an accessibility floor: every visible control

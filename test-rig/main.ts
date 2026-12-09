@@ -20,6 +20,7 @@ import type { PomodoroSession } from '../src/integration/pomodoro';
 import { CreateTaskModal } from '../src/modals/CreateTaskModal';
 import { FocusUntilModal } from '../src/modals/FocusUntilModal';
 import { ShareSyncModal } from '../src/modals/ShareSyncModal';
+import { CatchUpModal } from '../src/modals/CatchUpModal';
 import { combineBoardTasks, createBoardStateService } from '../src/store/BoardStateService';
 import { getRegisteredTaskViews } from '../src/views/viewRegistry';
 import { buildRigPlugin } from './fixtures';
@@ -44,6 +45,8 @@ applyTheme(theme);
 const plugin = buildRigPlugin(vaultPayload
 	? { tasks: mapVaultTasks(vaultPayload), settings: vaultPayload.settings ?? undefined }
 	: {});
+// The fixtures only log; here the board's catch-up buttons open the real modal.
+plugin.openCatchUp = (paths) => new CatchUpModal(plugin.app as never, plugin, paths).open();
 
 const boardState = createBoardStateService({
 	defaultViewId: viewId,
@@ -257,6 +260,9 @@ if (params.get('modal') === '1') {
 if (params.get('share') === '1') {
 	new ShareSyncModal(plugin.app as never, plugin).open();
 }
+/* ?catchup=1 — guided catch-up over the fixture tasks (the same modal the
+   Today view's "Catch up" button opens). */
+if (params.get('catchup') === '1') plugin.openCatchUp();
 
 /* ?share=import — opens the modal on the Import tab with a paste already
    previewed, so the per-item review list (expand/reject rows, rendered note

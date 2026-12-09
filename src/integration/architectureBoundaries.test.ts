@@ -200,6 +200,8 @@ describe('architecture boundaries', () => {
 			'src/query/taskReadiness.ts',
 			'src/query/taskImpediment.ts',
 			'src/query/hashSearch.ts',
+			'src/query/todayPlan.ts',
+			'src/query/catchUpPlan.ts',
 			'src/schema/taskPersistence.ts',
 			'src/schema/taskCodec.ts',
 		]) {
