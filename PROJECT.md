@@ -639,7 +639,7 @@ under section F):
   weeks / pick a date, Clear date, Future / Hold, any other status; Skip, Undo;
   staged until Apply. Opened from Today (summary button, an overdue project
   count), Forecast's Overdue strip, and the "Catch up on slipped tasks"
-  command. Not done: batch selection (one task at a time only). — *(feedback 2026-12-08)* a
+  command. Not done: batch selection (see "Catch-up: decide several tasks at once"). — *(feedback 2026-12-08)* a
   walk-through for bulk catch-ups and fixes. Suggested: start from the Agenda /
   Today triage action; go project by project in small batches; per task or
   selection offer Done, new date, clear date, Future / Hold, Cancel, Skip; show
@@ -658,6 +658,22 @@ under section F):
   collapse it by default) and collapse Overdue to a count with a triage action
   (reschedule, clear date, or park as Future, in batches). Merging the two
   views is the alternative if that split doesn't feel distinct.
+- `[ ]` **Catch-up: decide several tasks at once** — *(Taylor, 2026-12-09:
+  future enhancement)* catch-up currently walks one task at a time. Wanted: tick
+  several in the queue (or a whole project's run) and give them one decision
+  (Done, a new date, Clear date, Future / Hold, a status). Keep it staged until
+  Apply and undoable as one step. Open: how a batch date interacts with
+  upstream-first order (a shared date can land a dependent before its blocker;
+  suggest offering "keep the chain's order" by spacing dates or warning), and
+  whether to start from the board's multi-select (`BatchActionBar`) as well.
+  Logic in `query/catchUpPlan.ts`; UI in `CatchUp.svelte`.
+- `[ ]` **Start button on Today's Next up rows** — *(Taylor, 2026-12-09:
+  future enhancement)* the mockup had one; today starting a task means the
+  context menu or the detail pane. Wanted: a one-tap Start on each Next up row
+  that sets `statusPolicy.start`, after which the task moves to In progress.
+  `TaskRow` has no trailing-action slot, so either add an optional action prop
+  (like `onRestore` / `onPromote`) or wrap the row in `TaskToday.svelte`. Needs
+  a 44px touch target on phone; check it doesn't crowd the row's badges.
 - `[ ]` **Combine Logbook and Archive** — *(feedback 2026-12-08)* they read as
   almost redundant. Today they differ by storage: Logbook is completed tasks
   still in the tasks folder (date buckets); Archive is tasks moved to the
@@ -669,7 +685,7 @@ under section F):
   unreleased)* new `today` renderer (`TaskToday.svelte`, sections from
   `query/todayPlan.ts`; built-in only, custom views can't pick it). Overdue
   capped at 3 with Show all; summary and Catch up count in-progress work that
-  slipped too. Not done: a Start button on Next up rows (the mockup had one).
+  slipped too. Not done: a Start button on Next up rows (see "Start button on Today's Next up rows").
   Known gap: a status like Cancelled isn't complete in the model, so a
   Cancelled task can appear in Next up — part of the task-model session (step
   4). — *(feedback 2026-12-08)*
