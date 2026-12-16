@@ -1,7 +1,11 @@
 import { describe, expect, it, vi } from 'vitest';
 import type { Task } from '../types';
 import type { ResolvedTaskDate } from '../store/taskSchedule';
-import { applyCatchUpDecisions, buildCatchUpQueue, catchUpDateChoices, countWrites } from './catchUpPlan';
+import { buildTaskSchedule } from '../store/taskSchedule';
+import {
+	applyCatchUpDecisions, buildCatchUpQueue, catchUpDateChoices, chainConflicts, countWrites, decisionChanges, previewDecisions,
+	type StagedDecision,
+} from './catchUpPlan';
 
 const TODAY = '2026-12-09'; // a Wednesday
 
@@ -170,5 +174,63 @@ describe('applyCatchUpDecisions', () => {
 			{ path: 'Tasks/ok.md', decision: { kind: 'due', date: '2026-12-10' } },
 		], deps);
 		expect(result).toEqual({ applied: 1, failed: 2 });
+	});
+});
+
+describe('deciding several at once', () => {
+	it('knows when a decision would change nothing', () => {
+		expect(decisionChanges(task('a'), { kind: 'clear-date' })).toBe(false);
+		expect(decisionChanges(task('a', { due_date: '2026-12-01' }), { kind: 'clear-date' })).toBe(true);
+		expect(decisionChanges(task('a', { status: 'Hold' }), { kind: 'status', status: 'Hold' })).toBe(false);
+		expect(decisionChanges(task('a'), { kind: 'skip' })).toBe(true);
+	});
+
+	function conflictsOf(tasks: Task[], staged: StagedDecision[], undecided: string[] = []): string[] {
+		return chainConflicts({
+			allTasks: tasks,
+			staged,
+			undecided: new Set(undecided),
+			before: buildTaskSchedule(tasks),
+			after: buildTaskSchedule(previewDecisions(tasks, staged, TODAY)),
+		}).map((found) => found.id);
+	}
+	const due = (id: string, date: string): StagedDecision => ({ path: `Tasks/${id}.md`, decision: { kind: 'due', date } });
+
+	it('warns when a shared date puts a dependent on the same day as its blocker', () => {
+		const tasks = [
+			task('first', { due_date: '2026-12-01' }),
+			task('second', { due_date: '2026-12-02', depends_on: ['Tasks/first.md'] }),
+			task('loose', { due_date: '2026-12-01' }),
+		];
+		const shared = ['first', 'second', 'loose'].map((id) => due(id, '2026-12-14'));
+		expect(conflictsOf(tasks, shared)).toEqual(['second']);
+		expect(conflictsOf(tasks, [due('first', '2026-12-14'), due('second', '2026-12-15')])).toEqual([]);
+	});
+
+	it('warns about a task outside the queue that the new date pushes out', () => {
+		const tasks = [
+			task('late', { due_date: '2026-12-01' }),
+			task('later', { due_date: '2026-12-11', depends_on: ['Tasks/late.md'] }),
+		];
+		expect(conflictsOf(tasks, [due('late', '2026-12-14')])).toEqual(['later']);
+		// Still to come in the queue, so it isn't named yet.
+		expect(conflictsOf(tasks, [due('late', '2026-12-14')], ['Tasks/later.md'])).toEqual([]);
+	});
+
+	it('stays quiet about a task that was already at risk and was not touched', () => {
+		const tasks = [
+			task('late', { due_date: '2026-12-05' }),
+			task('already', { due_date: '2026-12-04', depends_on: ['Tasks/late.md'] }),
+			task('other', { due_date: '2026-12-01' }),
+		];
+		expect(conflictsOf(tasks, [due('other', '2026-12-14')])).toEqual([]);
+	});
+
+	it('has no conflict once the blocker is marked done', () => {
+		const tasks = [
+			task('first', { due_date: '2026-12-01' }),
+			task('second', { due_date: '2026-12-02', depends_on: ['Tasks/first.md'] }),
+		];
+		expect(conflictsOf(tasks, [{ path: 'Tasks/first.md', decision: { kind: 'done' } }, due('second', '2026-12-10')])).toEqual([]);
 	});
 });

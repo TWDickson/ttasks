@@ -13,6 +13,10 @@
  * The queue goes project by project, and within a project **upstream first**,
  * so a new date reaches the chain before its dependents come up.
  *
+ * One decision can also go to several tasks at once. A shared date can't hold
+ * along a chain (each task starts after the one it waits on), so
+ * {@link chainConflicts} names the tasks the staged dates leave at risk.
+ *
  * Decisions are **staged** and written together on Apply (Taylor,
  * 2026-12-09), so a whole pass can be abandoned without touching a note.
  *
@@ -20,7 +24,7 @@
  */
 import type { Task } from '../types';
 import { normalizeTaskPath } from '../store/graph/taskGraph';
-import { effectiveDueDate, type ResolvedTaskDate } from '../store/taskSchedule';
+import { effectiveDueDate, resolveAtRiskFinish, type ResolvedTaskDate } from '../store/taskSchedule';
 import { addDaysLocal, daysBetweenLocal, weekdayOfLocal } from '../utils/dateUtils';
 
 export type CatchUpReason = 'slipped' | 'stale' | 'finished';
@@ -151,6 +155,54 @@ export type CatchUpDecision =
 export interface StagedDecision {
 	path: string;
 	decision: CatchUpDecision;
+}
+
+/** False when the decision would leave the task as it is (clearing a date it doesn't have, its own status). */
+export function decisionChanges(task: Task, decision: CatchUpDecision): boolean {
+	switch (decision.kind) {
+		case 'clear-date': return task.due_date !== null;
+		case 'status': return task.status !== decision.status;
+		default: return true;
+	}
+}
+
+/** The tasks as they'd be after Apply, for working out dates before anything is written. */
+export function previewDecisions(allTasks: readonly Task[], staged: readonly StagedDecision[], today: string): Task[] {
+	const byPath = new Map(staged.map((entry) => [entry.path, entry.decision]));
+	return allTasks.map((task) => {
+		const decision = byPath.get(task.path);
+		switch (decision?.kind) {
+			case 'done': return { ...task, is_complete: true, completed: today };
+			case 'due': return { ...task, due_date: decision.date };
+			case 'clear-date': return { ...task, due_date: null, due_time: null };
+			case 'status': return { ...task, status: decision.status };
+			default: return task;
+		}
+	});
+}
+
+export interface ChainConflictInput {
+	allTasks: readonly Task[];
+	staged: readonly StagedDecision[];
+	/** Queued tasks with no decision yet: they still come up, so they aren't named. */
+	undecided: ReadonlySet<string>;
+	before: Map<string, ResolvedTaskDate>;
+	/** The schedule of {@link previewDecisions}. */
+	after: Map<string, ResolvedTaskDate>;
+}
+
+/**
+ * Tasks whose due date their chain can't meet once the staged decisions are
+ * written: one given a date in this pass, or one a decision upstream pushed
+ * out. A task that was already at risk and wasn't touched is not news.
+ */
+export function chainConflicts({ allTasks, staged, undecided, before, after }: ChainConflictInput): Task[] {
+	const decisions = new Map(staged.map((entry) => [entry.path, entry.decision.kind]));
+	return allTasks.filter((task) => {
+		if (undecided.has(task.path) || decisions.get(task.path) === 'done') return false;
+		if (!resolveAtRiskFinish(task, after.get(task.path))) return false;
+		return decisions.get(task.path) === 'due' || !resolveAtRiskFinish(task, before.get(task.path));
+	});
 }
 
 /** The quick dates offered for a new due date. */

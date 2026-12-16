@@ -61,9 +61,9 @@ blocked.
 
 ## Features
 
-**Views** — List, Inbox, Today, Blocked, Kanban, Agenda, Dependencies, Timeline
-(Gantt-style), Logbook, and Archive. Plus **Smart Lists**: saved custom queries
-built in a visual editor or raw JSON.
+**Views** — List, Inbox, Today, Blocked, Kanban, Forecast, Dependencies,
+Timeline (Gantt-style), and Logbook (finished work, archived or not). Plus
+**Smart Lists**: saved custom queries built in a visual editor or raw JSON.
 
 **Task management** — create/edit modals, a detail pane, task duplication, batch
 operations, multi-select, keyboard navigation, and quick actions (desktop
@@ -73,7 +73,7 @@ commands plus a mobile hold menu).
 task's **hash** — the `a1b2c3` prefix of its filename, which is the one piece of
 identity that survives a rename. Paste a hash and it just works; prefix it with
 `#` (`#a1b2`) to match the hash *only*, ignoring names and notes. The same
-grammar works in the archive search and the "Jump to task" switcher.
+grammar works in the "Jump to task" switcher.
 
 **Dates & recurrence** — start/due dates, estimated days, `status_changed`
 tracking, reminders with snooze and per-task overrides, and recurring tasks with
@@ -124,7 +124,7 @@ Requires Obsidian **1.8.7** or newer.
 3. Run **TTasks: New task**. Set an area, a due date, and — the interesting part —
    what it depends on.
 
-Useful commands: `Open board`, `New task`, `New project`, `Jump to task`,
+Useful commands: `Open board`, `Bring TTasks to the front`, `New task`, `New project`, `Jump to task`,
 `Insert task link`, `Duplicate task`, `Share / Sync`, `Start Pomodoro`,
 `Focus until a time…`, `Open Pomodoro pane`.
 

@@ -1,6 +1,6 @@
 <script lang="ts">
 	import { onDestroy } from 'svelte';
-	import { writable } from 'svelte/store';
+	import { derived, get, writable } from 'svelte/store';
 	import { Notice } from 'obsidian';
 	import type { BoardHost } from './hosts';
 	import type { Task } from '../types';
@@ -17,7 +17,8 @@
 	import FilterDropdown from './FilterDropdown.svelte';
 	import { canToggleBuiltinCompleted, defaultCompletedVisibility } from './builtinViewCompletionToggle';
 	import { canToggleLogbookRenderer, resolveViewRenderer, toggleLogbookRendererMode, type LogbookRendererModeMap } from './logbookViewMode';
-	import TaskArchiveView from './TaskArchiveView.svelte';
+	import { isArchivedTask, withArchived, type ArchivedTask } from '../store/archivedTask';
+	import { t } from '../i18n';
 	import BatchActionBar from './BatchActionBar.svelte';
 	import { batchEligibility, clearSelection, selectAll, toggleSelection } from '../store/taskSelection';
 	import {
@@ -44,7 +45,6 @@ import { localDateString, resolveWeekStart, type WeekStart } from '../utils/date
 	import {
 		PRIORITIES,
 		RENDERER_AGENDA,
-		RENDERER_ARCHIVE,
 		RENDERER_GRAPH,
 		RENDERER_KANBAN,
 		RENDERER_LIST,
@@ -141,6 +141,59 @@ import { localDateString, resolveWeekStart, type WeekStart } from '../utils/date
 		selectedPaths.set(nextSelection);
 	}
 
+	// ── Archived tasks in the Logbook ─────────────────────────────────────────
+	// They aren't in the store (the archive can be years of work), so they're
+	// read when the Logbook opens and again shortly after the store changes,
+	// which covers archiving from here. List only: a board card can be dragged
+	// to a new status, and an archived note isn't one the store can write.
+	const ARCHIVE_RELOAD_MS = 400;
+	const LOGBOOK_PAGE_ROWS = 200;
+	const archivedTasks = writable<ArchivedTask[]>([]);
+	const includeArchived = writable(false);
+	const listedTasks = derived([tasks, archivedTasks, includeArchived], ([$live, $archived, $include]) =>
+		$include ? withArchived($live, $archived) : $live);
+	let archiveTimer: ReturnType<typeof setTimeout> | undefined;
+	let archiveRequest = 0;
+	$: includeArchived.set(currentView.id === 'logbook' && currentRenderer === RENDERER_LIST);
+	$: queueArchiveLoad($includeArchived, $tasks);
+
+	function queueArchiveLoad(include: boolean, _changed: Task[]): void {
+		clearTimeout(archiveTimer);
+		if (!include) {
+			archiveRequest += 1;
+			// Only when there's something to drop: setting it re-runs the board's query.
+			if (get(archivedTasks).length > 0) archivedTasks.set([]);
+			return;
+		}
+		archiveTimer = setTimeout(() => void loadArchive(), get(archivedTasks).length === 0 ? 0 : ARCHIVE_RELOAD_MS);
+	}
+
+	async function loadArchive(): Promise<void> {
+		const request = ++archiveRequest;
+		try {
+			const loaded = await host.archiveService.loadArchivedTasks();
+			if (request === archiveRequest) archivedTasks.set(loaded);
+		} catch {
+			host.notify(t('logbook.loadFailed'));
+		}
+	}
+	onDestroy(() => { clearTimeout(archiveTimer); archiveRequest += 1; });
+
+	const isArchivedPath = (path: string) => get(archivedTasks).some((task) => task.path === path);
+
+	function openFromList(path: string): void {
+		// The detail pane edits through the store, so an archived note opens as itself.
+		if (isArchivedPath(path)) { void host.taskStore.openFile(path); return; }
+		focusedTaskPath.set(path);
+		void host.taskStore.openDetail(path);
+	}
+
+	async function restoreFinished(path: string): Promise<void> {
+		if (!isArchivedPath(path)) return host.taskStore.restore(path);
+		await host.archiveService.restoreTask(path);
+		await loadArchive();
+	}
+
 	// ── Filter state (routed through the query engine) ────────────────────────
 	// Multi-select: each holds the values a user ticked in its dropdown, ORed
 	// within a field and ANDed across fields (see boardFilters.ts).
@@ -160,7 +213,7 @@ import { localDateString, resolveWeekStart, type WeekStart } from '../utils/date
 	let listSortOverrideByViewId: Record<string, ListSortOverride> = { ...(host.settings.listSortOverrideByViewId ?? {}) };
 
 	$: observedAreas = [...new Set(
-		$tasks.map(t => t.area).filter((a): a is string => !!a)
+		$listedTasks.map(t => t.area).filter((a): a is string => !!a)
 	)];
 	// Settings is the source of truth; stray/legacy frontmatter areas appear
 	// below a divider as a safety net.
@@ -179,7 +232,7 @@ import { localDateString, resolveWeekStart, type WeekStart } from '../utils/date
 	$: hasActiveFilters = hasActiveToolbarFilters(toolbarFilters, currentRenderer, $searchQuery);
 	// Settings first, then anything only the vault knows about — a task filed
 	// under a since-deleted label still has to be findable.
-	$: observedLabels = [...new Set($tasks.flatMap(t => t.labels ?? []))];
+	$: observedLabels = [...new Set($listedTasks.flatMap(t => t.labels ?? []))];
 	$: labelOptions = resolveManagedOptions(host.settings.labelValues ?? [], observedLabels);
 	$: canToggleCompletedForCurrentView = canToggleBuiltinCompleted(currentView);
 	$: showCompleted = showCompletedByViewId[currentView.id] ?? defaultCompletedVisibility(currentView);
@@ -250,7 +303,7 @@ import { localDateString, resolveWeekStart, type WeekStart } from '../utils/date
 	const weekStartStore = writable<WeekStart>(0);
 	$: { void $settingsRevision; weekStartStore.set(resolveWeekStart(host.settings.weekStartsOn)); }
 
-	const { result: groupedTasks, query } = createTaskQuery(tasks, {
+	const { result: groupedTasks, query } = createTaskQuery(listedTasks, {
 		filter: currentBoardQuery.filter,
 		sort: currentBoardQuery.sort,
 		group: currentBoardQuery.group,
@@ -339,7 +392,7 @@ import { localDateString, resolveWeekStart, type WeekStart } from '../utils/date
 
 	function openNewTask()    { host.openCreateTask('task'); }
 	function openContextMenu(task: Task, event: MouseEvent) {
-		if ((task as ExternalTask).external) return;
+		if ((task as ExternalTask).external || isArchivedTask(task)) return;
 		host.showTaskContextMenu(task, event);
 	}
 
@@ -514,8 +567,8 @@ import { localDateString, resolveWeekStart, type WeekStart } from '../utils/date
 				{/if}
 
 				{#if canToggleLogbookRenderer(currentView.id)}
-					<button class="tt-filter-toggle-completed" on:click={() => void toggleLogbookRenderer(currentView.id)}>
-						{currentRenderer === RENDERER_KANBAN ? 'Archive List' : 'Archive Board'}
+					<button class="tt-filter-toggle-completed" title={t('logbook.toggleTitle')} on:click={() => void toggleLogbookRenderer(currentView.id)}>
+						{currentRenderer === RENDERER_KANBAN ? t('logbook.showList') : t('logbook.showBoard')}
 					</button>
 				{/if}
 
@@ -546,11 +599,10 @@ import { localDateString, resolveWeekStart, type WeekStart } from '../utils/date
 						{palette}
 						{activeTaskPath}
 						focusedTaskPath={$focusedTaskPath}
-						onOpen={(path) => {
-							focusedTaskPath.set(path);
-							host.taskStore.openDetail(path);
-						}}
-						onRestore={currentView.id === 'logbook' ? ((path) => host.taskStore.restore(path)) : undefined}
+						onOpen={openFromList}
+						onRestore={currentView.id === 'logbook' ? restoreFinished : undefined}
+						emptyMessage={currentView.id === 'logbook' ? t('logbook.empty') : undefined}
+						pageSize={currentView.id === 'logbook' ? LOGBOOK_PAGE_ROWS : undefined}
 						onContextMenu={openContextMenu}
 						onPromote={promoteCapturedTask}
 						onNewTask={openNewTask}
@@ -593,11 +645,6 @@ import { localDateString, resolveWeekStart, type WeekStart } from '../utils/date
 						}}
 						onContextMenu={openContextMenu}
 						onToggleFullscreen={() => openGraphFullscreen(currentView.presentation.graphMode)}
-					/>
-				{:else if currentRenderer === RENDERER_ARCHIVE}
-					<TaskArchiveView
-						loadArchived={() => host.archiveService.loadArchivedTasks()}
-						restoreArchived={(path) => host.archiveService.restoreTask(path)}
 					/>
 				{:else if currentRenderer === RENDERER_TODAY}
 					<TaskToday

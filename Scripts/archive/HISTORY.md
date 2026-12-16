@@ -12,6 +12,38 @@ Full detail for anything summarized here is recoverable from git.
 
 ---
 
+## 2026-12-16 — Bring to front, catch-up in batches, Logbook takes in the Archive
+
+The rest of 0.2.15; closes step 6 (navigation batch).
+
+- **Bring to front ends on the board.** Panes open rail → right side → board, so
+  the keyboard lands on the board. Right side: Pomodoro while any session is on
+  (a break or a pause counts), otherwise detail. On mobile the sidebars are
+  drawers, so it shows one thing at a time: the board, or the rail when the
+  board is already in front. Order and rule are pure (`views/bringToFront.ts`).
+- **Catch-up steps are batches.** `steps: StagedDecision[][]`, one per press, so
+  Undo needs no special case, and one-at-a-time is a batch of one. A ticked task
+  the decision wouldn't change (Clear date on a projected date) stays in the
+  list rather than being counted as handled.
+- **The chain warning re-runs the real schedule** over a preview of the staged
+  decisions (`previewDecisions` → `taskSchedule(tasks)` → at-risk), not a date
+  comparison, so it says what the At risk badge will say after Apply. It also
+  catches tasks outside the queue that a new date pushes out. Queued tasks with
+  no decision yet aren't named.
+- **Archived tasks became whole `Task`s** (`store/archivedTask.ts`), read from the
+  metadata cache through the same codec, replacing the summary type. Filters,
+  grouping and sort then needed no special cases. They stay out of `TaskStore`,
+  so the Logbook reads them on open and again after the store changes, and rows
+  offer only what works on an archived note: open it, or Restore.
+- **An archived task is finished work whatever its status**, so a Cancelled one is
+  listed; its status is shown as written even if settings no longer have it.
+- **"Earlier" became months** for the whole Logbook, since the archive can be
+  years long, and the list draws 200 rows at a time.
+- The `archive` view id maps to `logbook`, so a saved layout still opens.
+
+Verified in the rig (desktop and phone) except bring to front, which only exists
+in Obsidian's own shell; none of it has been seen in Obsidian.
+
 ## 2026-12-16 — Graph navigation batch, Start on Next up
 
 Step 6's graph half plus the Start button Taylor asked for on 2026-12-09.

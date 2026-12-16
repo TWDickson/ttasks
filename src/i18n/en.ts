@@ -82,11 +82,28 @@ export const en = {
 		atRiskNote: 'earliest finish {date}, after the due date',
 	},
 	/** Guided catch-up (design decided 2026-12-09). Decisions are staged until Apply. */
+	bringToFront: {
+		command: 'Bring TTasks to the front',
+		action: 'Bring TTasks panes to the front',
+	},
 	catchUp: {
 		title: 'Catch up',
 		command: 'Catch up on slipped tasks',
 		progress: '{current} of {total}',
+		left: '{left} of {total} left',
 		reviewed: '{total} reviewed',
+		several: 'Decide several at once',
+		oneAtATime: 'One at a time',
+		tickSome: 'Tick the tasks to decide, or a project for all of its tasks.',
+		ticked: '{count} ticked.',
+		unchanged: '{count} stayed in the list: that choice changes nothing for them.',
+		row: {
+			finished: 'Looks finished',
+			stale: 'In progress {days} days',
+		},
+		/** Shown while the staged dates leave a chain impossible. */
+		conflict: 'At risk with these choices: {names}. What they wait on finishes too late for their date.',
+		conflictMore: 'At risk with these choices: {names} and {count} more. What they wait on finishes too late for their date.',
 		hint: 'Slipped dates, stale In progress, and work that looks finished. One project at a time, upstream first, so a new date reaches the chain before its dependents.',
 		noProject: 'No project',
 		position: '{project} · {current} of {total}',
@@ -121,6 +138,7 @@ export const en = {
 		finishedHint: 'Nothing is saved until you press Apply.',
 		log: 'This pass',
 		logEmpty: 'Nothing decided yet.',
+		logBatch: '{count} tasks: {names}',
 		decision: {
 			done: 'Done',
 			due: 'Due {date}',
@@ -130,6 +148,27 @@ export const en = {
 		notice: {
 			applied: 'TTasks: caught up {count} tasks',
 			failed: 'TTasks: {count} changes couldn’t be saved',
+		},
+	},
+	list: {
+		showMore: 'Show more ({count} left)',
+	},
+	/** The built-in Logbook: finished work, archived or not (combined 2026-12-16). */
+	logbook: {
+		empty: 'No finished tasks to show.',
+		archived: 'Archived',
+		archivedTitle: 'In the archive folder. Click to open the note.',
+		restore: 'Restore',
+		restoreLabel: 'Restore “{name}” from the archive',
+		showBoard: 'Show as board',
+		showList: 'Show as list',
+		toggleTitle: 'Archived tasks appear in the list only',
+		loadFailed: 'TTasks: could not read the archive folder',
+		group: {
+			today: 'Today',
+			yesterday: 'Yesterday',
+			lastSevenDays: 'Last 7 days',
+			noDate: 'No completion date',
 		},
 	},
 	/** The built-in Forecast view (was Agenda; renamed 2026-12-09). */

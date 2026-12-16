@@ -5,6 +5,9 @@ import {
 	buildListRows,
 	flattenTaskGroups,
 	labelForGroup,
+	labelForLogbookGroup,
+	limitSectionRows,
+	type ListRow,
 } from './viewAdapters';
 
 function makeTask(overrides: Partial<Task> = {}): Task {
@@ -101,5 +104,32 @@ describe('labelForGroup', () => {
 		expect(labelForGroup('Active')).toBe('Active');
 		expect(labelForGroup('Blocked')).toBe('Blocked');
 		expect(labelForGroup('Custom Status')).toBe('Custom Status');
+	});
+});
+
+describe('labelForLogbookGroup', () => {
+	it('words the date buckets and spells out months', () => {
+		expect(labelForLogbookGroup('last-7-days')).toBe('Last 7 days');
+		expect(labelForLogbookGroup('no-date')).toBe('No completion date');
+		expect(labelForLogbookGroup('2026-05')).toMatch(/2026/);
+		expect(labelForLogbookGroup('2026-05')).not.toBe('2026-05');
+	});
+
+	it('leaves the groups of a Group override alone', () => {
+		expect(labelForLogbookGroup('Work')).toBe('Work');
+	});
+});
+
+describe('limitSectionRows', () => {
+	const section = (key: string, count: number) => ({ key, label: key, tasks: [], rows: Array.from({ length: count }, () => ({}) as ListRow) });
+
+	it('cuts across sections and counts what it left out', () => {
+		const { sections, hidden } = limitSectionRows([section('a', 3), section('b', 3), section('c', 2)], 4);
+		expect(sections.map((s) => [s.key, s.rows.length])).toEqual([['a', 3], ['b', 1]]);
+		expect(hidden).toBe(4);
+	});
+
+	it('shows everything without a limit', () => {
+		expect(limitSectionRows([section('a', 3)], Infinity)).toMatchObject({ hidden: 0 });
 	});
 });

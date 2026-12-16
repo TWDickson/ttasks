@@ -7,6 +7,7 @@ import { moveBoardFocus } from '../integration/boardFocus';
 import { runArchiveAndClear } from '../integration/taskActionPorts';
 import type { BoardStateStores } from '../store/BoardStateService';
 import { resolveTaskViewDefinition } from './viewRegistry';
+import { t } from '../i18n';
 
 export const TASK_BOARD_VIEW_TYPE = 'ttasks-board';
 
@@ -29,8 +30,11 @@ export class TaskBoardView extends ItemView {
 	async onOpen(): Promise<void> {
 		this.contentEl.addClass('tt-board-view');
 
-		// Native header actions (N1). addAction prepends, so add the rescan
-		// first to keep "New task" as the leftmost, most prominent action.
+		// Native header actions (N1). addAction prepends, so these run
+		// right to left, which keeps "New task" as the leftmost, most prominent action.
+		this.addAction('layout-panel-left', t('bringToFront.action'), () => {
+			void this.plugin.bringToFront();
+		});
 		this.addAction('refresh-cw', 'Rescan tasks', () => {
 			void this.plugin.taskStore.load();
 		});
@@ -94,9 +98,10 @@ export class TaskBoardView extends ItemView {
 			const viewId = (state as { viewId?: unknown }).viewId;
 			// Guard against unknown/deleted Smart List ids: only apply a saved id
 			// that still resolves to a registered view, else keep the default.
-			if (typeof viewId === 'string' && resolveTaskViewDefinition(this.plugin.settings, viewId)) {
-				this.boardState.currentViewId.set(viewId);
-			}
+			// The definition's own id, so a layout saved on a retired view id lands
+			// on the view that replaced it.
+			const view = typeof viewId === 'string' ? resolveTaskViewDefinition(this.plugin.settings, viewId) : null;
+			if (view) this.boardState.currentViewId.set(view.id);
 		}
 		await super.setState(state, result);
 	}

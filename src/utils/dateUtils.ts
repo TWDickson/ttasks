@@ -184,6 +184,12 @@ export function isIsoDateString(value: unknown): value is string {
 /** Shared month abbreviations for human-readable date labels. */
 export const MONTH_ABBR = ['Jan', 'Feb', 'Mar', 'Apr', 'May', 'Jun', 'Jul', 'Aug', 'Sep', 'Oct', 'Nov', 'Dec'] as const;
 
+/** A `YYYY-MM` month as "April 2026", in the user's language. */
+export function formatMonthLong(isoMonth: string): string {
+	const month = new Date(Number(isoMonth.slice(0, 4)), Number(isoMonth.slice(5, 7)) - 1, 1);
+	return month.toLocaleDateString(undefined, { month: 'long', year: 'numeric' });
+}
+
 /**
  * Format an ISO date (YYYY-MM-DD) as "Apr 25" (same year) or "Apr 25, 2025" (different year).
  */

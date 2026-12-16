@@ -195,6 +195,7 @@ describe('architecture boundaries', () => {
 			'src/store/reminderPreview.ts',
 			'src/settings/holidays.ts',
 			'src/views/detailHeaderActions.ts',
+			'src/views/bringToFront.ts',
 			'src/views/leafHygiene.ts',
 			'src/views/openFileLeaves.ts',
 			'src/query/taskReadiness.ts',
@@ -202,6 +203,7 @@ describe('architecture boundaries', () => {
 			'src/query/hashSearch.ts',
 			'src/query/todayPlan.ts',
 			'src/query/catchUpPlan.ts',
+			'src/store/archivedTask.ts',
 			'src/schema/taskPersistence.ts',
 			'src/schema/taskCodec.ts',
 		]) {

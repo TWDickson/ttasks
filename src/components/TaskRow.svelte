@@ -11,6 +11,7 @@
 	import type { ImpedimentBadge } from '../query/taskImpediment';
 	import type { BadgePalette } from '../utils/badgePalette';
 	import { icon } from '../utils/icon';
+	import { isArchivedTask } from '../store/archivedTask';
 
 	export let task: Task;
 	export let viewId = '';
@@ -87,6 +88,8 @@
 	// Held as the narrowed value: a type guard doesn't carry across `$:` statements.
 	$: captured = isCapturedTask(task) ? task : null;
 	$: isCaptured = captured !== null;
+	// Not in the store: no multi-select, and the board's keyboard actions skip it.
+	$: isArchived = isArchivedTask(task);
 	$: isFromPreviousDay = !!captured?.fromPreviousDay;
 
 	function handlePromote(event: MouseEvent): void {
@@ -106,7 +109,7 @@
 	style:--tt-area-color={palette.areaSpine(task.area)}
 >
 	{#if selectable}
-		{#if !isCaptured}
+		{#if !isCaptured && !isArchived}
 		<input
 			type="checkbox"
 			class="tt-task-checkbox"
@@ -115,6 +118,8 @@
 			on:click|stopPropagation
 			on:change|stopPropagation={() => onSelect?.(task.path)}
 		/>
+		{:else if isArchived}
+			<span class="tt-task-checkbox-spacer" aria-hidden="true"></span>
 		{/if}
 	{/if}
 	{#if expandable}
@@ -131,7 +136,7 @@
 		type="button"
 		class="tt-task-btn"
 		class:is-active={active}
-		data-task-path={task.path}
+		data-task-path={isArchived ? undefined : task.path}
 		on:click={handleOpen}
 		on:mouseenter={handleHoverPreview}
 		on:contextmenu={handleContextMenu}
@@ -148,6 +153,9 @@
 		<div class="tt-task-meta">
 			{#if isCaptured}
 				<span class="tt-badge tt-badge-captured">captured</span>
+			{/if}
+			{#if isArchived}
+				<span class="tt-badge" title={t('logbook.archivedTitle')}>{t('logbook.archived')}</span>
 			{/if}
 			{#if isFromPreviousDay}
 				<span class="tt-badge tt-badge-previous-day">from yesterday</span>
@@ -192,7 +200,9 @@
 			{/each}
 		</div>
 	</button>
-	{#if showInlineReopen}
+	{#if showInlineReopen && isArchived}
+		<button type="button" class="tt-inline-reopen" on:click={handleRestore} aria-label={t('logbook.restoreLabel', { name: task.name })}>{t('logbook.restore')}</button>
+	{:else if showInlineReopen}
 		<button type="button" class="tt-inline-reopen" on:click={handleRestore} aria-label="Reopen task">Reopen</button>
 	{/if}
 	{#if onStart && !isCaptured}
@@ -267,6 +277,13 @@
 		margin-left: var(--tt-space-2, 8px);
 		cursor: pointer;
 		accent-color: var(--interactive-accent);
+	}
+
+	/* Keeps an archived row's name in line with the selectable ones. */
+	.tt-task-checkbox-spacer {
+		flex-shrink: 0;
+		width: 16px;
+		margin-left: var(--tt-space-2, 8px);
 	}
 
 	.tt-expand-btn {
@@ -359,6 +376,7 @@
 	}
 
 	@media (pointer: coarse) {
+		.tt-task .tt-inline-reopen,
 		.tt-task .tt-inline-start {
 			min-width: 44px;
 			min-height: 44px;

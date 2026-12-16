@@ -89,7 +89,7 @@ export interface BoardHost extends GraphHost {
 	/** A view id another surface asked the board to switch to; the board clears it. */
 	readonly activeViewMode: Writable<string | null>;
 	readonly taskStore: Pick<TaskStore,
-		| 'tasks' | 'getByPath' | 'update' | 'setStatus' | 'delete' | 'restore' | 'openDetail'
+		| 'tasks' | 'getByPath' | 'update' | 'setStatus' | 'delete' | 'restore' | 'openDetail' | 'openFile'
 		| 'addDependency' | 'removeDependency' | 'updateParentTask'>;
 	readonly scanEngine: { readonly tasks: Readable<ExternalTask[]> };
 	readonly archiveService: Pick<ArchiveService, 'archiveTask' | 'loadArchivedTasks' | 'restoreTask'>;
@@ -173,8 +173,8 @@ export interface CatchUpHost {
 	readonly settings: { readonly reminders: Readonly<Pick<TTasksSettings['reminders'], 'staleThresholdDays'>> };
 	readonly statusPolicy: StatusPolicy;
 	readonly taskStore: Pick<TaskStore, 'tasks' | 'getByPath' | 'update' | 'setStatus' | 'completeAndRecur'>;
-	/** The dependency-chain schedule for the whole store. */
-	taskSchedule(): Map<string, ResolvedTaskDate>;
+	/** The dependency-chain schedule for the whole store, or for `tasks` (a preview). */
+	taskSchedule(tasks?: Task[]): Map<string, ResolvedTaskDate>;
 	notify(message: string): void;
 }
 

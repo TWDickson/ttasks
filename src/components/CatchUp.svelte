@@ -1,11 +1,15 @@
 <script lang="ts">
 	import { get } from 'svelte/store';
 	import type { CatchUpHost } from './hosts';
+	import type { Task } from '../types';
 	import {
 		applyCatchUpDecisions,
 		buildCatchUpQueue,
 		catchUpDateChoices,
+		chainConflicts,
 		countWrites,
+		decisionChanges,
+		previewDecisions,
 		type CatchUpDecision,
 		type CatchUpItem,
 		type StagedDecision,
@@ -23,9 +27,11 @@
 	// A snapshot: the queue doesn't reshuffle under you while you work through
 	// it, even though nothing is written until Apply.
 	const todayIso = get(today);
+	const allTasks = get(host.taskStore.tasks);
+	const schedule = host.taskSchedule();
 	const items: CatchUpItem[] = buildCatchUpQueue({
-		allTasks: get(host.taskStore.tasks),
-		schedule: host.taskSchedule(),
+		allTasks,
+		schedule,
 		startStatus: host.statusPolicy.start,
 		today: todayIso,
 		staleThresholdDays: host.settings.reminders.staleThresholdDays,
@@ -34,31 +40,93 @@
 	const dates = catchUpDateChoices(todayIso);
 	const policy = host.statusPolicy;
 
-	let staged: StagedDecision[] = [];
+	/** One entry per press, so Undo takes back a whole batch at once. */
+	let steps: StagedDecision[][] = [];
+	let several = false;
+	let ticked = new Set<string>();
+	/** How many ticked tasks the last decision left alone. */
+	let unchanged = 0;
 	let picked = '';
 	let applying = false;
 
-	$: index = staged.length;
-	$: current = items[index] ?? null;
-	$: finished = index >= items.length;
+	$: staged = steps.flat();
+	$: decided = new Set(staged.map((entry) => entry.path));
+	$: remaining = items.filter((item) => !decided.has(item.task.path));
+	$: current = remaining[0] ?? null;
+	$: targets = several ? remaining.filter((item) => ticked.has(item.task.path)) : remaining.slice(0, 1);
 	$: writes = countWrites(staged);
-	$: percent = items.length === 0 ? 100 : Math.round((index / items.length) * 100);
+	$: percent = items.length === 0 ? 100 : Math.round((staged.length / items.length) * 100);
 	$: projectItems = current ? items.filter((item) => item.project?.path === current?.project?.path) : [];
 	$: projectPosition = current ? projectItems.indexOf(current) + 1 : 0;
+	$: runs = groupByProject(remaining);
+
+	// What the buttons offer: whatever would change at least one of the tasks
+	// they'd act on. With nothing ticked yet, whatever could apply to the list.
+	$: offeredFor = targets.length > 0 ? targets : remaining;
+	$: canClearDate = offeredFor.some((item) => decisionChanges(item.task, { kind: 'clear-date' }));
+	$: offeredStatuses = policy.all.filter((status) => status !== policy.completion
+		&& offeredFor.some((item) => decisionChanges(item.task, { kind: 'status', status })));
 	// Park-it statuses the vault actually has. Future and Hold get their own
 	// buttons; everything else (Cancelled, …) goes in the menu.
-	$: parkStatuses = [policy.future, policy.hold].filter((status): status is string => !!status && status !== current?.task.status);
-	$: otherStatuses = policy.all.filter((status) =>
-		status !== policy.completion && status !== current?.task.status && !parkStatuses.includes(status));
+	$: parkStatuses = [policy.future, policy.hold].filter((status): status is string => !!status && offeredStatuses.includes(status));
+	$: otherStatuses = offeredStatuses.filter((status) => !parkStatuses.includes(status));
+
+	$: conflicts = staged.length === 0 ? [] : chainConflicts({
+		allTasks,
+		staged,
+		undecided: new Set(remaining.map((item) => item.task.path)),
+		before: schedule,
+		after: host.taskSchedule(previewDecisions(allTasks, staged, todayIso)),
+	});
+
+	interface ProjectRun {
+		key: string;
+		name: string;
+		items: CatchUpItem[];
+	}
+
+	/** The queue is already ordered project by project, so this only splits it. */
+	function groupByProject(queue: CatchUpItem[]): ProjectRun[] {
+		const result: ProjectRun[] = [];
+		for (const item of queue) {
+			const key = item.project?.path ?? '';
+			const last = result[result.length - 1];
+			if (last && last.key === key) last.items.push(item);
+			else result.push({ key, name: item.project?.name ?? t('catchUp.noProject'), items: [item] });
+		}
+		return result;
+	}
+
+	function setSeveral(next: boolean): void {
+		several = next;
+		ticked = new Set();
+		unchanged = 0;
+	}
+
+	function toggle(paths: string[], on: boolean): void {
+		const next = new Set(ticked);
+		for (const path of paths) {
+			if (on) next.add(path);
+			else next.delete(path);
+		}
+		ticked = next;
+		unchanged = 0;
+	}
 
 	function decide(decision: CatchUpDecision): void {
-		if (!current) return;
-		staged = [...staged, { path: current.task.path, decision }];
+		// In a batch, a task the decision can't change stays in the list rather
+		// than being counted as dealt with.
+		const changing = targets.filter((item) => decisionChanges(item.task, decision));
+		if (changing.length === 0) return;
+		unchanged = targets.length - changing.length;
+		steps = [...steps, changing.map((item) => ({ path: item.task.path, decision }))];
+		ticked = new Set();
 		picked = '';
 	}
 
 	function undo(): void {
-		staged = staged.slice(0, -1);
+		steps = steps.slice(0, -1);
+		unchanged = 0;
 	}
 
 	function onOtherStatus(event: Event): void {
@@ -72,6 +140,13 @@
 		return days === 1 ? t('catchUp.reason.lateOne') : t('catchUp.reason.late', { days });
 	}
 
+	/** The one reason a list row has room for. */
+	function rowReason(item: CatchUpItem): string {
+		if (item.reasons.includes('slipped') && item.due) return lateLabel(item.due);
+		if (item.reasons.includes('finished')) return t('catchUp.row.finished');
+		return t('catchUp.row.stale', { days: item.staleDays ?? 0 });
+	}
+
 	function decisionLabel(decision: CatchUpDecision): string {
 		switch (decision.kind) {
 			case 'done': return t('catchUp.decision.done');
@@ -82,8 +157,19 @@
 		}
 	}
 
-	function nameOf(path: string): string {
-		return items.find((item) => item.task.path === path)?.task.name ?? path;
+	function stepLabel(step: StagedDecision[]): string {
+		const names = step.map((entry) => items.find((item) => item.task.path === entry.path)?.task.name ?? '').join(', ');
+		return step.length === 1 ? names : t('catchUp.logBatch', { count: step.length, names });
+	}
+
+	const NAMED_CONFLICTS = 3;
+
+	function conflictLabel(tasks: Task[]): string {
+		const names = tasks.slice(0, NAMED_CONFLICTS).map((task) => `“${task.name}”`).join(', ');
+		const more = tasks.length - NAMED_CONFLICTS;
+		return more > 0
+			? t('catchUp.conflictMore', { names, count: more })
+			: t('catchUp.conflict', { names });
 	}
 
 	async function apply(): Promise<void> {
@@ -107,18 +193,56 @@
 		<div class="tt-catchup-title-row">
 			<h2 class="tt-catchup-title">{t('catchUp.title')}</h2>
 			{#if items.length > 0}
-				<span class="tt-catchup-progress-text">{finished
+				<span class="tt-catchup-progress-text">{!current
 					? t('catchUp.reviewed', { total: items.length })
-					: t('catchUp.progress', { current: index + 1, total: items.length })}</span>
+					: several
+						? t('catchUp.left', { left: remaining.length, total: items.length })
+						: t('catchUp.progress', { current: staged.length + 1, total: items.length })}</span>
 			{/if}
 		</div>
 		<div class="tt-catchup-track"><div class="tt-catchup-fill" style:width="{percent}%"></div></div>
 		<p class="tt-catchup-hint">{t('catchUp.hint')}</p>
+		{#if items.length > 1 && current}
+			<button type="button" class="tt-btn tt-catchup-mode" on:click={() => setSeveral(!several)}>{several ? t('catchUp.oneAtATime') : t('catchUp.several')}</button>
+		{/if}
 	</header>
 
 	{#if items.length === 0}
 		<div class="tt-empty">{t('catchUp.empty')}</div>
 	{:else if current}
+		{#if several}
+		<div class="tt-catchup-list">
+			{#each runs as run (run.key)}
+				{@const paths = run.items.map((item) => item.task.path)}
+				{@const tickedHere = paths.filter((path) => ticked.has(path)).length}
+				<label class="tt-catchup-run">
+					<input
+						type="checkbox"
+						checked={tickedHere === paths.length}
+						indeterminate={tickedHere > 0 && tickedHere < paths.length}
+						on:change={(event) => toggle(paths, event.currentTarget.checked)}
+					/>
+					<span class="tt-label">{run.name}</span>
+					<span class="tt-count">{run.items.length}</span>
+				</label>
+				{#each run.items as item (item.task.path)}
+					<label class="tt-catchup-row">
+						<input
+							type="checkbox"
+							checked={ticked.has(item.task.path)}
+							on:change={(event) => toggle([item.task.path], event.currentTarget.checked)}
+						/>
+						<span class="tt-title tt-catchup-row-name">{item.task.name}</span>
+						<span class="tt-catchup-note" class:tt-catchup-row-late={item.reasons.includes('slipped')}>{rowReason(item)}</span>
+					</label>
+				{/each}
+			{/each}
+		</div>
+		<div class="tt-catchup-note" aria-live="polite">
+			{targets.length === 0 ? t('catchUp.tickSome') : t('catchUp.ticked', { count: targets.length })}
+			{#if unchanged > 0}{t('catchUp.unchanged', { count: unchanged })}{/if}
+		</div>
+		{:else}
 		<section class="tt-catchup-card">
 			<div class="tt-label">{t('catchUp.position', {
 				project: current.project?.name ?? t('catchUp.noProject'),
@@ -143,7 +267,9 @@
 					: t('catchUp.reason.waiting', { count: current.waitingCount })}</div>
 			{/if}
 		</section>
+		{/if}
 
+		<fieldset class="tt-catchup-choices" disabled={targets.length === 0}>
 		<div class="tt-field-group">
 			<span class="tt-label">{t('catchUp.alreadyDone')}</span>
 			<button type="button" class="tt-btn tt-btn-primary tt-catchup-done" on:click={() => decide({ kind: 'done' })}>{t('catchUp.markDone')}</button>
@@ -165,7 +291,7 @@
 		<div class="tt-field-group">
 			<span class="tt-label">{t('catchUp.park')}</span>
 			<div class="tt-catchup-grid">
-				{#if current.task.due_date}
+				{#if canClearDate}
 					<button type="button" class="tt-btn" on:click={() => decide({ kind: 'clear-date' })}>{t('catchUp.clearDate')}</button>
 				{/if}
 				{#each parkStatuses as status (status)}
@@ -181,6 +307,7 @@
 				{/if}
 			</div>
 		</div>
+		</fieldset>
 	{:else}
 		<section class="tt-catchup-card tt-catchup-finished">
 			<div class="tt-title tt-title-strong">{t('catchUp.finished')}</div>
@@ -188,9 +315,13 @@
 		</section>
 	{/if}
 
+	{#if conflicts.length > 0}
+		<div class="tt-catchup-conflict" role="status">{conflictLabel(conflicts)}</div>
+	{/if}
+
 	<div class="tt-catchup-actions">
 		{#if current}
-			<button type="button" class="tt-btn" on:click={() => decide({ kind: 'skip' })}>{t('catchUp.skip')}</button>
+			<button type="button" class="tt-btn" disabled={targets.length === 0} on:click={() => decide({ kind: 'skip' })}>{t('catchUp.skip')}</button>
 		{/if}
 		<button type="button" class="tt-btn" disabled={staged.length === 0} on:click={undo}>{t('catchUp.undo')}</button>
 		<span class="tt-catchup-spacer"></span>
@@ -207,8 +338,8 @@
 				<span class="tt-catchup-note">{t('catchUp.logEmpty')}</span>
 			{:else}
 				<ul>
-					{#each [...staged].reverse() as entry, i (staged.length - i)}
-						<li><span class="tt-truncate">{nameOf(entry.path)}</span><span class="tt-catchup-log-decision">{decisionLabel(entry.decision)}</span></li>
+					{#each [...steps].reverse() as step, i (steps.length - i)}
+						<li><span class="tt-truncate">{stepLabel(step)}</span><span class="tt-catchup-log-decision">{decisionLabel(step[0].decision)}</span></li>
 					{/each}
 				</ul>
 			{/if}
@@ -263,6 +394,90 @@
 		height: 100%;
 		background: var(--interactive-accent);
 		transition: width 0.2s ease;
+	}
+
+	.tt-catchup .tt-catchup-mode {
+		align-self: flex-start;
+	}
+
+	/* Scrolls on its own so the choices under it stay in reach. */
+	.tt-catchup-list {
+		max-height: 34vh;
+		overflow-y: auto;
+		border: 1px solid var(--background-modifier-border);
+		border-radius: var(--radius-m, 8px);
+	}
+
+	.tt-catchup-run,
+	.tt-catchup-row {
+		display: flex;
+		align-items: center;
+		gap: var(--tt-space-2, 8px);
+		min-height: 36px;
+		padding: 0 var(--tt-space-3, 12px);
+		cursor: pointer;
+	}
+
+	.tt-catchup-run {
+		position: sticky;
+		top: 0;
+		z-index: 1;
+		background: var(--background-secondary);
+	}
+
+	.tt-catchup-row:hover {
+		background: var(--background-modifier-hover);
+	}
+
+	.tt-catchup-list input[type='checkbox'] {
+		flex: none;
+		margin: 0;
+	}
+
+	.tt-catchup-row-name {
+		flex: 1;
+		min-width: 0;
+		padding: var(--tt-space-1, 4px) 0;
+		line-height: 1.3;
+		overflow-wrap: anywhere;
+	}
+
+	.tt-catchup-row .tt-catchup-note {
+		flex: none;
+	}
+
+	.tt-catchup-row .tt-catchup-row-late {
+		color: var(--color-red);
+	}
+
+	.tt-catchup-choices {
+		display: flex;
+		flex-direction: column;
+		gap: var(--tt-space-4, 16px);
+		min-width: 0;
+		margin: 0;
+		padding: 0;
+		border: none;
+	}
+
+	.tt-catchup-choices:disabled {
+		opacity: 0.5;
+	}
+
+	.tt-catchup-conflict {
+		padding: var(--tt-space-2, 8px) var(--tt-space-3, 12px);
+		border: 1px solid color-mix(in srgb, var(--color-orange) 60%, var(--background-primary));
+		border-radius: var(--radius-m, 8px);
+		background: color-mix(in srgb, var(--color-orange) 12%, var(--background-primary));
+		font-size: var(--font-ui-small);
+	}
+
+	@media (pointer: coarse) {
+		.tt-catchup-run,
+		.tt-catchup-row,
+		.tt-catchup .tt-catchup-mode {
+			min-height: 44px;
+		}
 	}
 
 	.tt-catchup-card {

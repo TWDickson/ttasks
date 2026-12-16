@@ -629,6 +629,7 @@ describe('applyGroup', () => {
 			makeTask({ path: 'Tasks/completed-yesterday.md', is_complete: true, completed: '2026-04-29' }),
 			makeTask({ path: 'Tasks/completed-week.md', is_complete: true, completed: '2026-04-28' }),
 			makeTask({ path: 'Tasks/completed-earlier.md', is_complete: true, completed: '2026-04-10' }),
+			makeTask({ path: 'Tasks/completed-last-year.md', is_complete: true, completed: '2025-12-31' }),
 			makeTask({ path: 'Tasks/no-completed.md', is_complete: true, completed: null }),
 		];
 
@@ -638,7 +639,8 @@ describe('applyGroup', () => {
 			'today',
 			'yesterday',
 			'last-7-days',
-			'earlier',
+			'2026-04',
+			'2025-12',
 			'no-date',
 		]);
 	});

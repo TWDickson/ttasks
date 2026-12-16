@@ -10,7 +10,6 @@ describe('supportsDateRangeFilter', () => {
 
 	it('is false for graph and archive', () => {
 		expect(supportsDateRangeFilter('graph')).toBe(false);
-		expect(supportsDateRangeFilter('archive')).toBe(false);
 	});
 });
 

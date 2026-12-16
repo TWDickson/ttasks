@@ -7,7 +7,6 @@ import type {
 } from '../settings';
 import {
 	RENDERER_AGENDA,
-	RENDERER_ARCHIVE,
 	RENDERER_GRAPH,
 	RENDERER_KANBAN,
 	RENDERER_LIST,
@@ -189,19 +188,6 @@ const BUILTIN_TASK_VIEWS: RegisteredTaskViewDefinition[] = [
 		presentation: { hierarchy: 'flat', graphMode: 'dependency' },
 		source: 'builtin',
 	},
-	{
-		id: 'archive',
-		name: 'Archive',
-		icon: 'archive',
-		renderer: RENDERER_ARCHIVE,
-		query: {
-			filter: { logic: 'and', conditions: [] },
-			sort: [],
-			group: { kind: 'none' },
-		},
-		presentation: { hierarchy: 'flat', graphMode: 'dependency' },
-		source: 'builtin',
-	},
 ];
 
 function cloneQuerySpec(query: QuerySpec): QuerySpec {
@@ -372,12 +358,22 @@ export function getVisibleTaskViews(settings: VisibleViewSettings): RegisteredTa
 	);
 }
 
+/**
+ * Built-in view ids that no longer exist → the view that took over. A saved
+ * layout or link can still carry the old one. `archive` joined the Logbook in
+ * 0.2.15.
+ */
+const RETIRED_VIEW_IDS: Record<string, string> = { archive: 'logbook' };
+
 export function resolveTaskViewDefinition(
 	settings: ViewRegistrySettings,
 	viewId: string | null | undefined,
 ): RegisteredTaskViewDefinition | null {
 	if (!viewId) return null;
-	return getRegisteredTaskViews(settings).find((view) => view.id === viewId) ?? null;
+	const views = getRegisteredTaskViews(settings);
+	return views.find((view) => view.id === viewId)
+		?? views.find((view) => view.id === RETIRED_VIEW_IDS[viewId])
+		?? null;
 }
 
 export function resolveTaskViewId(

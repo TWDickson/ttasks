@@ -7,7 +7,12 @@
 	import type { ResolvedTaskDate } from '../store/taskSchedule';
 	import type { ImpedimentBadge } from '../query/taskImpediment';
 	import type { BadgePalette } from '../utils/badgePalette';
-	import { buildListRows, labelForGroup, type ListSection, type ListHierarchyMode } from './viewAdapters';
+	import { t } from '../i18n';
+	import {
+		buildListRows, labelForGroup, labelForLogbookGroup, limitSectionRows,
+		type ListHierarchyMode, type ListSection,
+	} from './viewAdapters';
+
 	export let viewId = '';
 	export let groups: Readable<TaskGroup[]>;
 	export let schedule: Map<string, ResolvedTaskDate> | undefined = undefined;
@@ -29,9 +34,16 @@
 	export let onOpenCaptured: ((task: ExternalTask) => void) | undefined = undefined;
 	export let onHoverPreview: ((path: string, event: MouseEvent) => void) | undefined = undefined;
 
-	let collapsedPaths = new Set<string>();
+	/** Shown instead of the "create your first task" prompt when the list is empty. */
+	export let emptyMessage: string | undefined = undefined;
+	/** Rows to start with; the rest are behind "Show more". For lists that only grow. */
+	export let pageSize = Infinity;
 
-	function buildSections(groups: TaskGroup[], configuredStatuses: readonly string[]): ListSection[] {
+	let collapsedPaths = new Set<string>();
+	let pages = 1;
+	$: labelFor = viewId === 'logbook' ? labelForLogbookGroup : labelForGroup;
+
+	function buildSections(groups: TaskGroup[], configuredStatuses: readonly string[], label: (key: string) => string): ListSection[] {
 		const statusTasks = new Map<string, Task[]>();
 		const projectTasks: Task[] = [];
 
@@ -50,12 +62,12 @@
 		for (const status of configuredStatuses) {
 			const tasks = statusTasks.get(status);
 			if (tasks && tasks.length > 0) {
-				sections.push({ key: status, label: labelForGroup(status), tasks });
+				sections.push({ key: status, label: label(status), tasks });
 				statusTasks.delete(status);
 			}
 		}
 		for (const [key, tasks] of statusTasks.entries()) {
-			sections.push({ key, label: labelForGroup(key), tasks });
+			sections.push({ key, label: label(key), tasks });
 		}
 		if (projectTasks.length > 0) {
 			sections.push({ key: 'project', label: 'Projects', tasks: projectTasks });
@@ -63,7 +75,11 @@
 		return sections;
 	}
 
-	$: sections = buildSections($groups, statuses ?? []);
+	$: sections = buildSections($groups, statuses ?? [], labelFor);
+	$: page = limitSectionRows(
+		sections.map((section) => ({ ...section, rows: buildListRows(section.tasks, collapsedPaths, hierarchy) })),
+		pageSize * pages,
+	);
 
 	function toggleExpanded(path: string): void {
 		const next = new Set(collapsedPaths);
@@ -79,22 +95,25 @@
 <div class="tt-list">
 	{#if sections.length === 0}
 		<div class="tt-empty">
+			{#if emptyMessage}
+			<p>{emptyMessage}</p>
+			{:else}
 			<p>No tasks yet.</p>
 			<p class="tt-empty-hint">Create your first task to get started.</p>
 			{#if onNewTask}
 				<button class="tt-btn tt-btn-primary tt-empty-cta" on:click={onNewTask}>+ New task</button>
 			{/if}
+			{/if}
 		</div>
 	{:else}
-		{#each sections as section (section.key)}
-			{@const rows = buildListRows(section.tasks, collapsedPaths, hierarchy)}
+		{#each page.sections as section (section.key)}
 				<section class="tt-group">
 					<h3 class="tt-group-heading">
 						{section.label}
 						<span class="tt-count">{section.tasks.length}</span>
 					</h3>
 					<ul class="tt-task-list">
-						{#each rows as row (row.task.path)}
+						{#each section.rows as row (row.task.path)}
 							<TaskRow
 								{onOpenCaptured}
 								{onHoverPreview}
@@ -121,12 +140,16 @@
 					</ul>
 				</section>
 		{/each}
+		{#if page.hidden > 0}
+			<button type="button" class="tt-btn tt-list-more" on:click={() => { pages += 1; }}>{t('list.showMore', { count: page.hidden })}</button>
+		{/if}
 	{/if}
 </div>
 
 <style>
 	.tt-list {
-		padding: var(--size-4-2, 8px) var(--size-4-1, 4px);
+		/* Bottom room so the floating + button never covers the last row's button. */
+		padding: var(--size-4-2, 8px) var(--size-4-1, 4px) calc(88px + env(safe-area-inset-bottom, 0px));
 		display: flex;
 		flex-direction: column;
 		gap: var(--size-4-4, 16px);
@@ -136,6 +159,12 @@
 	}
 
 	/* .tt-empty, .tt-group-heading, .tt-count, .tt-btn are plugin-global (styles.css). */
+
+	.tt-list .tt-list-more {
+		align-self: center;
+		flex: none;
+		min-height: 40px;
+	}
 
 	.tt-empty-cta {
 		margin-top: var(--tt-space-3, 12px);

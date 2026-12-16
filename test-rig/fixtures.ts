@@ -6,7 +6,7 @@ import { createMemoryDeviceStore, type DeviceStore } from '../src/utils/deviceSt
 import { get, writable, type Writable } from 'svelte/store';
 import type { Task, TaskPriority, TaskStatus } from '../src/types';
 import type { ExternalTask } from '../src/integration/types';
-import type { ArchivedTaskSummary } from '../src/store/ArchiveService';
+import type { ArchivedTask } from '../src/store/archivedTask';
 import { PomodoroService } from '../src/store/PomodoroService';
 import { DEFAULT_POMODORO_CONFIG } from '../src/integration/pomodoro';
 import type { PomodoroSettings } from '../src/settings/types';
@@ -349,13 +349,21 @@ export function buildRigPlugin(options: RigPluginOptions = {}): RigPlugin {
 	const focusedTaskPath = writable<string | null>(null);
 	const activeViewMode = writable<string | null>(null);
 	const settingsRevision = writable(0);
-	// The Archive view reads summaries, not Tasks — a few fixed ones across two months.
-	let archived: ArchivedTaskSummary[] = [
-		{ path: 'Planner/Archive/2026/09/a1b2c3-fry-the-first-patty.md', id: 'a1b2c3', name: 'Fry the first Krabby Patty', status: 'Done', completed: '2026-09-14', area: 'Krusty Krab', archiveYear: '2026', archiveMonth: '09' },
-		{ path: 'Planner/Archive/2026/09/d4e5f6-polish-the-boat.md', id: 'd4e5f6', name: 'Polish the boatmobile', status: 'Done', completed: '2026-09-03', area: null, archiveYear: '2026', archiveMonth: '09' },
-		{ path: 'Planner/Archive/2026/08/0a1b2c-jellyfish-permit.md', id: '0a1b2c', name: 'Renew the jellyfishing permit', status: 'Cancelled', completed: null, area: 'Jellyfish Fields', archiveYear: '2026', archiveMonth: '08' },
-	];
-	const completionStatus = (options.settings?.completionStatus as string) ?? COMPLETION_STATUS;
+	// The Logbook lists archived notes beside live completed tasks.
+	const archivedTask = (path: string, name: string, extra: Partial<Task>): ArchivedTask => ({
+		...buildFixtureTasks()[0],
+		id: path.split('/').pop()!.slice(0, 6), slug: '', path, name,
+		type: 'task', status: COMPLETION_STATUS, priority: 'None', labels: [],
+		parent_task: null, depends_on: [], blocks: [], notes: '',
+		start_date: null, due_date: null, due_time: null, repeat: null,
+		is_complete: true, is_inbox: false, archived: true,
+		...extra,
+	});
+	let archived: ArchivedTask[] = [
+		archivedTask('Planner/Archive/2026/09/a1b2c3-fry-the-first-patty.md', 'Fry the first Krabby Patty', { completed: '2026-09-14', area: 'Krusty Krab', labels: ['feature'] }),
+		archivedTask('Planner/Archive/2026/09/d4e5f6-polish-the-boat.md', 'Polish the boatmobile', { completed: '2026-09-03', area: null }),
+		archivedTask('Planner/Archive/2026/08/0a1b2c-jellyfish-permit.md', 'Renew the jellyfishing permit', { completed: null, status: 'Cancelled', area: 'Jellyfish Fields' }),
+	];	const completionStatus = (options.settings?.completionStatus as string) ?? COMPLETION_STATUS;
 
 	const findByPath = (pathLike: string): Task | null => {
 		const normalized = stripMd(pathLike);
@@ -537,7 +545,7 @@ export function buildRigPlugin(options: RigPluginOptions = {}): RigPlugin {
 			await taskStore.setStatus(task, buildStatusPolicy(settings).start);
 			return true;
 		},
-		taskSchedule: () => buildTaskSchedule(get(tasks)),
+		taskSchedule: (preview) => buildTaskSchedule(preview ?? get(tasks)),
 		editSmartList: (viewId: string) => console.info('[rig] editSmartList', viewId),
 		renderMarkdown: (markdown, el, sourcePath, component) => MarkdownRenderer.render({}, markdown, el, sourcePath, component),
 		openFocusUntil: (taskPath: string, taskName: string) => console.info('[rig] openFocusUntil', taskPath, taskName),

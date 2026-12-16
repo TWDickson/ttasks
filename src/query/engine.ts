@@ -337,31 +337,27 @@ function applyAgendaDateBuckets(
 	return groups;
 }
 
-type LogbookBucketKey = 'today' | 'yesterday' | 'last-7-days' | 'earlier' | 'no-date';
-
-const LOGBOOK_BUCKET_ORDER: LogbookBucketKey[] = [
-	'today', 'yesterday', 'last-7-days', 'earlier', 'no-date',
-];
-
-function classifyLogbookBucket(completedDate: string | null, current: string): LogbookBucketKey {
+/** Recent work by day, older work by month (`2026-05`) — the Logbook also lists the archive. */
+function classifyLogbookBucket(completedDate: string | null, current: string): string {
 	if (!completedDate) return 'no-date';
 	if (completedDate === current) return 'today';
 	if (completedDate === addDaysLocal(current, -1)) return 'yesterday';
 	// A look-back window, deliberately rolling — unlike the agenda's calendar weeks.
 	if (completedDate > addDaysLocal(current, -7)) return 'last-7-days';
-	return 'earlier';
+	return completedDate.slice(0, 7);
 }
 
 function applyLogbookDateBuckets(tasks: Task[], ctx: QueryContext): TaskGroup[] {
-	const map = new Map<LogbookBucketKey, Task[]>();
-	for (const key of LOGBOOK_BUCKET_ORDER) {
-		map.set(key, []);
-	}
-
+	const map = new Map<string, Task[]>();
 	for (const task of tasks) {
 		const key = classifyLogbookBucket(task.completed, ctx.today);
-		map.get(key)!.push(task);
+		const bucket = map.get(key);
+		if (bucket) bucket.push(task);
+		else map.set(key, [task]);
 	}
+
+	const recent = ['today', 'yesterday', 'last-7-days'];
+	const months = [...map.keys()].filter((key) => /^\d{4}-\d{2}$/.test(key)).sort().reverse();
 
 	const bucketSort: SortSpec = [
 		{ field: 'completed', direction: 'desc' },
@@ -369,7 +365,7 @@ function applyLogbookDateBuckets(tasks: Task[], ctx: QueryContext): TaskGroup[] 
 	];
 
 	const groups: TaskGroup[] = [];
-	for (const key of LOGBOOK_BUCKET_ORDER) {
+	for (const key of [...recent, ...months, 'no-date']) {
 		const bucketTasks = map.get(key) ?? [];
 		if (bucketTasks.length > 0) {
 			groups.push({ key, tasks: applySort(bucketTasks, bucketSort) });

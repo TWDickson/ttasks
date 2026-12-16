@@ -1,7 +1,7 @@
 import { afterAll, beforeAll, describe, expect, it, vi } from 'vitest';
 import { buildStatusPolicy } from '../settings/statusPolicy';
 import { writable } from 'svelte/store';
-import { TFile } from 'obsidian';
+import { TFile, TFolder } from 'obsidian';
 import { ArchiveService } from './ArchiveService';
 import type { Task } from '../types';
 import type TTasksPlugin from '../main';
@@ -215,5 +215,35 @@ describe('ArchiveService.archiveTask', () => {
 		const result = await service.archiveTask('Planner/Tasks/a-task.md');
 		expect(result).toBe(false);
 		expect(logSpy).not.toHaveBeenCalled();
+	});
+});
+
+describe('ArchiveService.loadArchivedTasks', () => {
+	it('reads whole tasks from the cache, at any depth, as finished and archived', async () => {
+		const plugin = makePlugin([]);
+		const file = makeFile('Planner/Archive/2026/02/a1b2c3-old.md', 'a1b2c3-old.md');
+		const blank = makeFile('Planner/Archive/2026/02/d4e5f6-x.md', 'd4e5f6-x.md');
+		const folder = (children: unknown[]) => Object.assign(Object.create(TFolder.prototype), { children });
+		const root = folder([folder([folder([file, blank])])]);
+		(plugin.app.vault.getAbstractFileByPath as ReturnType<typeof vi.fn>).mockReturnValue(root);
+		(plugin.app.metadataCache.getFileCache as ReturnType<typeof vi.fn>).mockImplementation((f: TFile) =>
+			f === file ? { frontmatter: {
+				ttask_name: 'Old', ttask_status: 'Dropped', ttask_area: 'Work', ttask_priority: 'High',
+				ttask_labels: ['bug'], ttask_completed: '2026-02-03',
+			} } : { frontmatter: {} });
+
+		const loaded = await new ArchiveService(plugin).loadArchivedTasks();
+
+		expect(loaded).toHaveLength(1);
+		expect(loaded[0]).toMatchObject({
+			id: 'a1b2c3', name: 'Old', path: file.path, area: 'Work', priority: 'High', labels: ['bug'],
+			completed: '2026-02-03', is_complete: true, archived: true,
+			// Not in settings any more; kept as written rather than read as Active.
+			status: 'Dropped',
+		});
+	});
+
+	it('is empty when there is no archive folder', async () => {
+		expect(await new ArchiveService(makePlugin([])).loadArchivedTasks()).toEqual([]);
 	});
 });

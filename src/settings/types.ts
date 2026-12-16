@@ -12,7 +12,7 @@ export type QuickActionId = 'none' | 'start' | 'complete' | 'block' | 'defer';
  * stored custom view may hold (`TASK_VIEW_RENDERERS`), because its sections are
  * fixed rather than driven by the query's grouping.
  */
-export type TaskViewRenderer = 'list' | 'kanban' | 'agenda' | 'graph' | 'archive' | 'today';
+export type TaskViewRenderer = 'list' | 'kanban' | 'agenda' | 'graph' | 'today';
 export type LogbookRendererMode = 'list' | 'kanban';
 export type OverviewGraphGrouping = 'project' | 'dependency' | 'none';
 

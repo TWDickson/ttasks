@@ -24,6 +24,7 @@ import { TaskDetailView, TASK_DETAIL_VIEW_TYPE } from './views/TaskDetailView';
 import { PomodoroView, TASK_POMODORO_VIEW_TYPE } from './views/PomodoroView';
 import { createBoardStateService, type BoardStateStores } from './store/BoardStateService';
 import { resolveTaskViewId } from './views/viewRegistry';
+import { bringPanesToFront } from './views/bringToFront';
 import { repairPluginLeaves } from './views/leafHygiene';
 import { CreateTaskModal, type CreateTaskOptions } from './modals/CreateTaskModal';
 import type { BoardHost, CatchUpHost, CreateTaskHost, DetailHost, FocusUntilHost, ImportResult, ImportSelection, ShareSyncHost } from './components/hosts';
@@ -192,6 +193,12 @@ export default class TTasksPlugin extends Plugin implements BoardHost, DetailHos
 			id: 'open-board',
 			name: 'Open board',
 			callback: () => this.openBoard(),
+		});
+
+		this.addCommand({
+			id: 'bring-to-front',
+			name: t('bringToFront.command'),
+			callback: () => this.bringToFront(),
 		});
 
 		this.addCommand({
@@ -475,6 +482,27 @@ export default class TTasksPlugin extends Plugin implements BoardHost, DetailHos
 		}
 		await this.app.workspace.ensureSideLeaf(TASK_RAIL_VIEW_TYPE, 'left', { reveal: true, active: false });
 		await this.openDetailPane();
+	}
+
+	/** Every TTasks pane to the front, opening any that are closed. See `views/bringToFront`. */
+	async bringToFront(): Promise<void> {
+		const { workspace } = this.app;
+		await bringPanesToFront({
+			isMobile: Platform.isMobile,
+			boardActive: workspace.getActiveViewOfType(TaskBoardView) !== null,
+			pomodoroActive: this.pomodoroService.isActive(),
+			showBoard: async () => {
+				await this.revealBoardLeaf();
+				const board = workspace.getLeavesOfType(TASK_BOARD_VIEW_TYPE)[0];
+				if (board) workspace.setActiveLeaf(board, { focus: true });
+			},
+			// A drawer only surfaces on mobile when its leaf is the active one.
+			showRail: async () => {
+				await workspace.ensureSideLeaf(TASK_RAIL_VIEW_TYPE, 'left', { reveal: true, active: Platform.isMobile });
+			},
+			showDetail: () => this.openDetailPane(),
+			showPomodoro: () => this.openPomodoroPane(),
+		});
 	}
 
 	/** Reveal (or create) just the board leaf, leaving the sidebars alone. */
@@ -908,9 +936,9 @@ export default class TTasksPlugin extends Plugin implements BoardHost, DetailHos
 	 * The dependency-chain schedule for the whole store, with the configured
 	 * working calendar. Memoized on the task array, so callers can ask freely.
 	 */
-	taskSchedule(): Map<string, ResolvedTaskDate> {
+	taskSchedule(tasks?: Task[]): Map<string, ResolvedTaskDate> {
 		const { allTasks, calendarConfig } = this.taskDerivedStateContext();
-		return buildTaskSchedule(allTasks, { calendarConfig });
+		return buildTaskSchedule(tasks ?? allTasks, { calendarConfig });
 	}
 
 	/** A snapshot of the store for one `obsidian ttasks:*` invocation (CliHost). */

@@ -6,20 +6,12 @@ import { localDateString } from '../utils/dateUtils';
 import { archiveEligible, deriveArchiveFolder, getArchivePath, isArchivedPath } from './archiveUtils';
 import { safeRead, ensureFolderPath } from '../utils/vaultSafe';
 import { buildRestoreInput } from './taskRestore';
-import { splitTaskBasename } from '../utils/pathUtils';
+import { ensureMdExt, splitTaskBasename } from '../utils/pathUtils';
+import { parseWikiLink } from '../utils/wikiLink';
+import { toFrontmatterScalar, toFrontmatterString } from '../utils/frontmatterValue';
+import { readStoredFields } from '../schema/taskCodec';
+import type { ArchivedTask } from './archivedTask';
 import { ARCHIVE_HISTORY_MAX_ENTRIES } from '../constants';
-
-export interface ArchivedTaskSummary {
-	path: string;
-	/** The `{hex}` half of the filename — the task's stable id, for hash search. */
-	id: string;
-	name: string;
-	status: string;
-	completed: string | null;
-	area: string | null;
-	archiveYear: string;
-	archiveMonth: string;
-}
 
 export class ArchiveService {
 	constructor(private plugin: TTasksPlugin) {}
@@ -100,43 +92,60 @@ export class ArchiveService {
 		return count;
 	}
 
-	/** Load all tasks from the archive folder for the archive view. */
-	async loadArchivedTasks(): Promise<ArchivedTaskSummary[]> {
+	/**
+	 * Every task note in the archive folder, for the Logbook. Reads properties
+	 * from the metadata cache only: opening each file for its notes would make
+	 * the Logbook slower with every task ever finished.
+	 */
+	async loadArchivedTasks(): Promise<ArchivedTask[]> {
 		const archiveFolder = this.app.vault.getAbstractFileByPath(this.archiveFolder);
 		if (!(archiveFolder instanceof TFolder)) return [];
 
-		const results: ArchivedTaskSummary[] = [];
+		const results: ArchivedTask[] = [];
 		const collect = (folder: TFolder) => {
 			for (const child of folder.children) {
 				if (child instanceof TFile && child.extension === 'md') {
-					const fm = this.app.metadataCache.getFileCache(child)?.frontmatter;
-					if (!fm?.[fmKey('name')]) continue;
-					// Path: {archiveFolder}/{year}/{month}/{file}
-					const parts = child.path.split('/');
-					const n = parts.length;
-					results.push({
-						path: child.path,
-						id: splitTaskBasename(child.basename).id,
-						name: String(fm[fmKey('name')]),
-						status: typeof fm[fmKey('status')] === 'string' ? fm[fmKey('status')] : '',
-						completed: typeof fm[fmKey('completed')] === 'string' ? fm[fmKey('completed')] : null,
-						area: typeof fm[fmKey('area')] === 'string' ? fm[fmKey('area')] : null,
-						archiveYear: n >= 3 ? parts[n - 3] : '',
-						archiveMonth: n >= 2 ? parts[n - 2] : '',
-					});
+					const task = this.readArchivedTask(child);
+					if (task) results.push(task);
 				} else if (child instanceof TFolder) {
 					collect(child);
 				}
 			}
 		};
 		collect(archiveFolder);
+		return results;
+	}
 
-		return results.sort((a, b) => {
-			const dateA = `${a.archiveYear}-${a.archiveMonth}`;
-			const dateB = `${b.archiveYear}-${b.archiveMonth}`;
-			if (dateA !== dateB) return dateB.localeCompare(dateA); // newest first
-			return a.name.localeCompare(b.name);
+	private readArchivedTask(file: TFile): ArchivedTask | null {
+		const fm = this.app.metadataCache.getFileCache(file)?.frontmatter;
+		const name = toFrontmatterString(toFrontmatterScalar(fm?.[fmKey('name')]));
+		if (!fm || name === '') return null;
+
+		const policy = this.plugin.statusPolicy;
+		const stored = readStoredFields(fm, {
+			statuses: policy.all,
+			initialStatus: policy.initial,
+			resolveLink: (raw) => {
+				const linkpath = parseWikiLink(raw);
+				if (!linkpath) return null;
+				return this.app.metadataCache.getFirstLinkpathDest(linkpath, file.path)?.path ?? ensureMdExt(linkpath);
+			},
 		});
+		return {
+			...stored,
+			name,
+			// As written: a status since removed from settings would otherwise read
+			// as the initial one, and finished work would say "Active".
+			status: toFrontmatterString(toFrontmatterScalar(fm[fmKey('status')])) || stored.status,
+			...splitTaskBasename(file.basename),
+			path: file.path,
+			blocks: [],
+			notes: '',
+			// Whatever its status, a task in the archive is finished work.
+			is_complete: true,
+			is_inbox: false,
+			archived: true,
+		};
 	}
 
 	/** Archive ALL completed tasks regardless of age — used for migration. */

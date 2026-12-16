@@ -175,7 +175,7 @@ const GROUP_FIELDS = new Set<GroupField>([
 	'status', 'area', 'priority', 'type', 'due_date', 'parent_task',
 ]);
 
-const TASK_VIEW_RENDERERS = new Set<TaskViewRenderer>(['list', 'kanban', 'agenda', 'graph', 'archive']);
+const TASK_VIEW_RENDERERS = new Set<TaskViewRenderer>(['list', 'kanban', 'agenda', 'graph']);
 
 function parseFromSet<T extends string>(value: unknown, allowedSet: Set<T>): T | null {
 	if (typeof value !== 'string') return null;

@@ -6,6 +6,7 @@ import CatchUp from './CatchUp.svelte';
 import type { CatchUpHost } from './hosts';
 import type { Task } from '../types';
 import { buildStatusPolicy } from '../settings/statusPolicy';
+import { buildTaskSchedule } from '../store/taskSchedule';
 import { DEFAULT_STATUSES } from '../settings/defaults';
 import { addDaysLocal, localDateString } from '../utils/dateUtils';
 
@@ -35,7 +36,7 @@ function mountCatchUp(tasks: Task[]) {
 		settings: { reminders: { staleThresholdDays: 7 } },
 		statusPolicy: buildStatusPolicy({ statuses: DEFAULT_STATUSES }),
 		taskStore: store,
-		taskSchedule: () => new Map(),
+		taskSchedule: (preview?: Task[]) => buildTaskSchedule(preview ?? tasks),
 		notify: vi.fn(),
 	} as unknown as CatchUpHost;
 	const onClose = vi.fn();
@@ -89,5 +90,65 @@ describe('CatchUp.svelte', () => {
 		await fireEvent.click(screen.getByRole('button', { name: 'Close without saving' }));
 		expect(onClose).toHaveBeenCalled();
 		expect(store.setStatus).not.toHaveBeenCalled();
+	});
+
+	describe('several at once', () => {
+		const project = buildTask('p', { name: 'Relaunch', type: 'project' });
+		const slipped = (id: string, name: string, extra: Partial<Task> = {}) =>
+			buildTask(id, { name, due_date: LATE, parent_task: 'Tasks/p.md', ...extra });
+		const several = () => fireEvent.click(screen.getByRole('button', { name: 'Decide several at once' }));
+		const tick = (name: RegExp) => fireEvent.click(screen.getByRole('checkbox', { name }));
+
+		it('gives one decision to every ticked task, and Undo takes the batch back', async () => {
+			const { store } = mountCatchUp([project, slipped('a', 'Alpha'), slipped('b', 'Beta'), buildTask('c', { name: 'Gamma', due_date: LATE })]);
+			await several();
+			expect(screen.getByRole('button', { name: 'Mark done' })).toBeDisabled();
+
+			await tick(/Relaunch/);
+			expect(screen.getByRole('checkbox', { name: /Alpha/ })).toBeChecked();
+			expect(screen.getByRole('checkbox', { name: /Gamma/ })).not.toBeChecked();
+			await fireEvent.click(screen.getByRole('button', { name: 'Mark done' }));
+			expect(screen.getByText('1 of 3 left')).toBeInTheDocument();
+			expect(screen.getByText('2 tasks: Alpha, Beta')).toBeInTheDocument();
+
+			await fireEvent.click(screen.getByRole('button', { name: 'Undo last' }));
+			expect(screen.getByText('3 of 3 left')).toBeInTheDocument();
+
+			await tick(/Relaunch/);
+			await fireEvent.click(screen.getByRole('button', { name: 'Mark done' }));
+			await fireEvent.click(screen.getByRole('button', { name: 'Apply 2 changes' }));
+			await waitFor(() => expect(store.completeAndRecur).toHaveBeenCalledTimes(2));
+		});
+
+		it('keeps a ticked task in the list when the decision changes nothing for it', async () => {
+			mountCatchUp([slipped('a', 'Alpha'), slipped('b', 'Beta', { status: 'Hold' })]);
+			await several();
+			await tick(/Alpha/);
+			await tick(/Beta/);
+			await fireEvent.click(screen.getByRole('button', { name: 'Hold' }));
+			expect(screen.getByRole('checkbox', { name: /Beta/ })).toBeInTheDocument();
+			expect(screen.queryByRole('checkbox', { name: /Alpha/ })).toBeNull();
+			expect(screen.getByText(/1 stayed in the list/)).toBeInTheDocument();
+		});
+
+		it('warns when a shared date cannot hold along the chain', async () => {
+			mountCatchUp([project, slipped('a', 'Alpha'), slipped('b', 'Beta', { depends_on: ['Tasks/a.md'] })]);
+			await several();
+			await tick(/Relaunch/);
+			await fireEvent.click(screen.getByRole('button', { name: 'In 2 weeks' }));
+			expect(screen.getByRole('status')).toHaveTextContent('At risk with these choices: “Beta”.');
+			await fireEvent.click(screen.getByRole('button', { name: 'Undo last' }));
+			expect(screen.queryByRole('status')).toBeNull();
+		});
+
+		it('goes back to one at a time where the walk left off', async () => {
+			mountCatchUp([slipped('a', 'Alpha'), slipped('b', 'Beta')]);
+			await several();
+			await tick(/Alpha/);
+			await fireEvent.click(screen.getByRole('button', { name: 'Skip' }));
+			await fireEvent.click(screen.getByRole('button', { name: 'One at a time' }));
+			expect(screen.getByText('Beta', { selector: '.tt-catchup-name' })).toBeInTheDocument();
+			expect(screen.getByText('2 of 2')).toBeInTheDocument();
+		});
 	});
 });

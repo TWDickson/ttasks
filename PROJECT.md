@@ -26,8 +26,8 @@ one-liner here. Open items keep their full rationale; closed ones don't.
 
 | | |
 | --- | --- |
-| Version | `0.2.14` published 2026-12-09 (Today rebuilt, Forecast, guided catch-up). On `main` for **0.2.15**: the graph navigation batch and Today's Start button. Rows below name the first version carrying each change. Not on the community list — deliberate |
-| Tests | **2258 passing, 177 files** (`npm run check` = lint → build → test; re-run 2026-12-16) |
+| Version | `0.2.14` published 2026-12-09 (Today rebuilt, Forecast, guided catch-up). On `main` for **0.2.15**: the graph navigation batch, Today's Start button, Bring TTasks to the front, catch-up for several tasks at once, and Logbook + Archive as one view. Rows below name the first version carrying each change. Not on the community list — deliberate |
+| Tests | **2284 passing, 178 files** (`npm run check` = lint → build → test; re-run 2026-12-16) |
 | CI | Green on push/PR/dispatch, Node **22 + 24** matrix; rig smoke covers 13 scenes |
 | Release | `npm version patch && git push --follow-tags` |
 | Deploy | `npm run build` copies into the vault; `npm run dev` does not |
@@ -339,6 +339,9 @@ flowchart LR
 | `[ ]` | **Go to project / Recenter** — the pill at the top left, the crosshair in the zoom control | The menu lists every lane and scrolls to the one picked, hiding nothing; Recenter returns to the top left at fit width. On a phone the zoom percentage is hidden | 0.2.15 |
 | `[ ]` | **Tall lanes keep their title** — scroll and pan through a long project, at 100% and zoomed | Title, count and `+` stay on screen while any of the lane is, then leave with it; no jitter while panning | 0.2.15 |
 | `[ ]` | **Future row** — a project with several undated Future tasks | They sit side by side on one row; dated or linked ones keep their place | 0.2.15 |
+| `[ ]` | **Bring TTasks to the front** — the panes button in the board's header, and the command from a note | From a note (command): the board. From the board (button): the task rail opens from the left | 0.2.15 |
+| `[ ]` | **Catch-up, several at once** — "Decide several at once", tick a project, pick a date | Every ticked task takes the date; Undo takes them all back; a chain that can't hold the date gets an orange warning; the list scrolls on its own and boxes are easy to tap | 0.2.15 |
+| `[ ]` | **Logbook with the archive** — open Logbook, search an archived task, Restore one | Archived rows are marked and sit under their month; Restore moves the note back and reopens it; tapping one opens its note; the Archive view is gone from the rail; scrolling stays smooth | 0.2.15 |
 | `[ ]` | **Today** — open projects, In progress, Due, Next up | Project counts open a panel of those tasks; overdue shows 3 with "Show all" | 0.2.14 |
 | `[ ]` | **Forecast** (was Agenda) | Starts at tomorrow; Overdue / Later / No date are strips that open with Show | 0.2.14 |
 | `[ ]` | **Guided catch-up** — from Today's "Catch up" button | Choices are staged; nothing is written until Apply; Undo steps back | 0.2.14 |
@@ -547,10 +550,9 @@ under section F):
    write-forward.
 5. **Detail pane rework + Exact / Relative date tabs + structured updates**,
    after 4.
-6. `[~]` **Navigation batch:** the graph half is done *(2026-12-16, 0.2.15:
-   recenter + project jumper, pinned lane titles, click "Hold upstream", packed
-   Future rows)*. Left: bring TTasks to front, Logbook + Archive. Independent, so
-   it can slot in anywhere.
+6. `[x]` **Navigation batch** *(2026-12-16, 0.2.15: recenter + project jumper,
+   pinned lane titles, click "Hold upstream", packed Future rows, bring TTasks
+   to the front, Logbook + Archive)*.
 7. **Investigations:** native markdown editor (fix the clipping alone sooner if
    it keeps biting), portable engine + server.
 
@@ -654,25 +656,24 @@ under section F):
   collapse it by default) and collapse Overdue to a count with a triage action
   (reschedule, clear date, or park as Future, in batches). Merging the two
   views is the alternative if that split doesn't feel distinct.
-- `[ ]` **Catch-up: decide several tasks at once** — *(Taylor, 2026-12-09:
-  future enhancement)* catch-up currently walks one task at a time. Wanted: tick
-  several in the queue (or a whole project's run) and give them one decision
-  (Done, a new date, Clear date, Future / Hold, a status). Keep it staged until
-  Apply and undoable as one step. Open: how a batch date interacts with
-  upstream-first order (a shared date can land a dependent before its blocker;
-  suggest offering "keep the chain's order" by spacing dates or warning), and
-  whether to start from the board's multi-select (`BatchActionBar`) as well.
-  Logic in `query/catchUpPlan.ts`; UI in `CatchUp.svelte`.
+- `[x]` **Catch-up: decide several tasks at once** — *(2026-12-16, 0.2.15)*
+  "Decide several at once" lists what's left by project; tick tasks, or a
+  project for all of its tasks, and one decision covers them. Staged until
+  Apply, and Undo takes the batch back in one step. A task the decision wouldn't change stays in the list.
+  Both modes warn when the staged dates leave a task at risk. Not done: spacing
+  a shared date along the chain, and starting from the board's multi-select
+  (catch-up only takes tasks that need it, so a plain selection would mostly
+  come up empty).
 - `[x]` **Start button on Today's Next up rows** — *(2026-12-16, 0.2.15)* runs
   the same Start as the context menu, so it also sets today's start date.
   `TaskRow` takes an optional `onStart`.
-- `[ ]` **Combine Logbook and Archive** — *(feedback 2026-12-08)* they read as
-  almost redundant. Today they differ by storage: Logbook is completed tasks
-  still in the tasks folder (date buckets); Archive is tasks moved to the
-  archive folder (by month, with Restore). Suggested: one view of finished
-  work, archived rows marked and restorable, with archiving itself unchanged.
-  Note that archived tasks load separately as lightweight summaries (no notes,
-  fewer fields), so the combined filters and search have to cope with that.
+- `[x]` **Combine Logbook and Archive** — *(2026-12-16, 0.2.15)* the Logbook
+  lists archived tasks too, marked **Archived** with Restore; work older than a
+  week is grouped by month. Search, filters, Group and Sort cover both (archived
+  notes' bodies aren't read, so search matches their name and hash only). Tapping
+  an archived row opens its note. Board mode leaves archived tasks out. The old
+  `archive` view id opens the Logbook. Known gap: someone who had hidden Logbook
+  but not Archive has to turn Logbook back on in settings.
 - `[x]` **Today view needs a fuller breakdown** — *(done 2026-12-09,
   0.2.14)* new `today` renderer (`TaskToday.svelte`, sections from
   `query/todayPlan.ts`; built-in only, custom views can't pick it). Overdue
@@ -691,14 +692,11 @@ under section F):
   (Taylor isn't sure, and thinks Today may be a mashup of views). Recommended
   starting point: In progress → Due (overdue + today) → Next up (ready, capped
   at about 5) → Projects as compact rows (progress + next ready task).
-- `[ ]` **"Bring TTasks to the front" button** — *(feedback 2026-12-08)* one
-  button in the board's header (beside `+` / refresh / ⋮) that focuses every
-  TTasks pane: the board in the main area, and each side panel switched to its
-  TTasks tab (task rail, detail). Assumed: it also opens any of those that are
-  closed, and is available as a command too. **Priority is the left sidebar**
-  (task rail). The right sidebar shows detail *or* Pomodoro depending on the
-  situation; Taylor isn't sure of the rule. Suggested: Pomodoro while a focus
-  session is running, otherwise detail.
+- `[x]` **"Bring TTasks to the front" button** — *(2026-12-16, 0.2.15)* a header
+  button and a command. Desktop: the task rail, then Pomodoro while a session is
+  on (otherwise detail), ending on the board; closed panes open. Phone and
+  tablet: the board, or the task rail if the board is already showing, since
+  the sidebars there cover it.
 - `[ ]` **Redesign the task model: Status / Area / Labels (incl. `action`)** ⚖ 🔎
   — *(feedback 2026-12-08)* Taylor thinks the setup can likely be simplified.
   This is a design question about the task system itself, **not** part of the
