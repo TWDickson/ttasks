@@ -26,7 +26,7 @@ one-liner here. Open items keep their full rationale; closed ones don't.
 
 | | |
 | --- | --- |
-| Version | `0.2.14` published 2026-12-09 (Today rebuilt, Forecast, guided catch-up). On `main` for **0.2.15**: the graph navigation batch, Today's Start button, Bring TTasks to the front, catch-up for several tasks at once, and Logbook + Archive as one view. Rows below name the first version carrying each change. Not on the community list — deliberate |
+| Version | `0.2.15` published 2026-12-16 (graph navigation, Start on Next up, Bring TTasks to the front, catch-up for several tasks at once, Logbook + Archive as one view); on-device checks in section B. Rows below name the first version carrying each change. Not on the community list — deliberate |
 | Tests | **2286 passing, 179 files** (`npm run check` = lint → build → test; re-run 2026-12-16) |
 | CI | Green on push/PR/dispatch, Node **22 + 24** matrix; rig smoke covers 13 scenes |
 | Release | `npm version patch && git push --follow-tags` |
