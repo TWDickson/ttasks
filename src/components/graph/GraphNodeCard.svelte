@@ -21,6 +21,8 @@
 	export let active = false;
 	export let ready = false;
 	export let traced = false;
+	/** Just scrolled to: pulses so the eye lands on it. */
+	export let located = false;
 	/** While this card is being dragged: how far it has moved, in layout pixels. */
 	export let dragOffset: { x: number; y: number } | null = null;
 	/** While another card or connector is dragged over this one: what a drop does. */
@@ -41,6 +43,7 @@
 	class:is-blocked={node.isBlockedChain}
 	class:is-ready={ready}
 	class:is-traced={traced}
+	class:is-located={located}
 	class:is-dragging={!!dragOffset}
 	class:is-drop-insert={dropState === 'insert'}
 	class:is-drop-link={dropState === 'link'}
@@ -59,11 +62,16 @@
 		<span class="tt-graph-priority-dot"></span>
 		<span class="tt-graph-status">{node.task.status}</span>
 		{#if impediment}
+			<!-- A press on this goes to the task causing it. It can't be a button
+			inside the card's button, so the graph reads it off the click target;
+			the wrapper is the tap area. -->
 			<span
+				class="tt-graph-impediment-hit"
+				title={t('graph.cause.badgeTitle', { reason: impediment.tooltip })}
+			><span
 				class="tt-badge tt-badge-impediment tt-graph-impediment"
 				style={impediment.style}
-				title={impediment.tooltip}
-			>{impediment.label}</span>
+			>{impediment.label}</span></span>
 		{/if}
 	</div>
 	<div class="tt-graph-name tt-title tt-title-strong">{node.task.name}</div>
@@ -228,6 +236,21 @@
 		opacity: 1;
 	}
 
+	/* Where a "go to" landed. Outline, so it stacks with every ring above. */
+	.tt-graph-node.is-located {
+		outline: 3px solid var(--interactive-accent);
+		outline-offset: 3px;
+		animation: tt-graph-located 0.6s ease-in-out 3;
+	}
+
+	@keyframes tt-graph-located {
+		50% { outline-color: transparent; }
+	}
+
+	@media (prefers-reduced-motion: reduce) {
+		.tt-graph-node.is-located { animation: none; }
+	}
+
 	.tt-graph-node-top {
 		display: flex;
 		align-items: center;
@@ -257,6 +280,27 @@
 
 	/* Shares the top row with the status; ellipsizes first, since the status is
 	the card's own fact and the tooltip carries the full impediment. */
+	.tt-graph-impediment-hit {
+		display: flex;
+		min-width: 0;
+	}
+
+	/* Mouse only: a hover style makes mobile browsers treat the badge as a tap
+	target in its own right and snap taps on the title below onto it. */
+	@media (hover: hover) {
+		.tt-graph-impediment-hit:hover .tt-graph-impediment {
+			text-decoration: underline;
+		}
+	}
+
+	/* Grows the tap area into the card's padding without moving anything. */
+	@media (pointer: coarse) {
+		.tt-graph-impediment-hit {
+			margin: -12px -8px;
+			padding: 12px 8px;
+		}
+	}
+
 	.tt-graph-impediment {
 		min-width: 0;
 		overflow: hidden;

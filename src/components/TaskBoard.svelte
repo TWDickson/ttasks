@@ -609,6 +609,7 @@ import { localDateString, resolveWeekStart, type WeekStart } from '../utils/date
 						{impediments}
 						{impedimentBadges}
 						startStatus={statusPolicy.start}
+						onStart={(path) => void host.runQuickAction('start', path)}
 						onCatchUp={(paths) => host.openCatchUp(paths)}
 						{palette}
 						{activeTaskPath}

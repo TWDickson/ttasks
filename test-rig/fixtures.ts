@@ -27,7 +27,7 @@ const COMPLETION_STATUS = 'Done';
    through normalizeColorMap — the same call the plugin makes on load — so the rig
    renders the real resolved palette instead of a hand-written map that silently
    dropped statuses onto the --interactive-accent fallback. */
-const RIG_STATUSES = ['Active', 'In Progress', 'Blocked', 'Hold', 'Done'];
+const RIG_STATUSES = ['Active', 'Future', 'In Progress', 'Blocked', 'Hold', 'Done'];
 
 function isoDaysFromToday(days: number): string {
 	const d = new Date();
@@ -205,6 +205,25 @@ export function buildFixtureTasks(): Task[] {
 		due_date: isoDaysFromToday(12),
 	});
 
+	// Two causes at the same strength: the graph's "Hold upstream" badge steps
+	// through both (`delegated` is in another lane).
+	const heldToo = makeTask({
+		name: 'Order the new uniform fabric',
+		area: 'Krusty Krab',
+		status: 'Hold',
+		parent_task: stripMd(project.path),
+	});
+	const awaitingBoth = makeTask({
+		name: 'Hand out the new uniforms',
+		area: 'Krusty Krab',
+		parent_task: stripMd(project.path),
+		depends_on: [stripMd(delegated.path), stripMd(heldToo.path)],
+	});
+
+	// Undated, unlinked Future work: shares one row of its lane on the graph.
+	const somedays = ['Neon sign for the drive-through', 'Pretty Patties revival', 'Second register', 'Patio umbrellas']
+		.map((name) => makeTask({ name, area: 'Krusty Krab', status: 'Future', parent_task: stripMd(project.path) }));
+
 	const today = makeTask({
 		name: 'Walk Gary',
 		area: 'Pineapple',
@@ -261,7 +280,7 @@ export function buildFixtureTasks(): Task[] {
 	blocked.blocks = [stripMd(apiEndpoints.path)];
 	recipeDraft.blocks = [stripMd(recipeLock.path)];
 
-	return [project, wireframes, implement, review, stress, stressChild, apiProject, blocked, apiEndpoints, delegated, awaitingDelegate, today, inbox, done, recipeDraft, recipeLock, doneOld];
+	return [project, wireframes, implement, review, stress, stressChild, apiProject, blocked, apiEndpoints, delegated, awaitingDelegate, heldToo, awaitingBoth, ...somedays, today, inbox, done, recipeDraft, recipeLock, doneOld];
 }
 
 /**
@@ -300,6 +319,7 @@ export interface RigPlugin {
 	confirm: BoardHost['confirm'];
 	openGraphFullscreen: BoardHost['openGraphFullscreen'];
 	openCatchUp: BoardHost['openCatchUp'];
+	runQuickAction: BoardHost['runQuickAction'];
 	taskSchedule: CatchUpHost['taskSchedule'];
 	editSmartList: BoardHost['editSmartList'];
 	renderMarkdown: DetailHost['renderMarkdown'];
@@ -511,6 +531,12 @@ export function buildRigPlugin(options: RigPluginOptions = {}): RigPlugin {
 		openGraphFullscreen: () => console.info('[rig] openGraphFullscreen'),
 		// test-rig/main.ts swaps in the real CatchUpModal.
 		openCatchUp: (paths?: string[]) => console.info('[rig] openCatchUp', paths),
+		runQuickAction: async (_action: 'start', path: string) => {
+			const task = taskStore.getByPath(path);
+			if (!task) return false;
+			await taskStore.setStatus(task, buildStatusPolicy(settings).start);
+			return true;
+		},
 		taskSchedule: () => buildTaskSchedule(get(tasks)),
 		editSmartList: (viewId: string) => console.info('[rig] editSmartList', viewId),
 		renderMarkdown: (markdown, el, sourcePath, component) => MarkdownRenderer.render({}, markdown, el, sourcePath, component),

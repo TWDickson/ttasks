@@ -25,6 +25,22 @@ export const en = {
 			title: 'Show projects',
 			showAll: 'Show all',
 		},
+		/** Scrolls to a project's lane; unlike the filter, it hides nothing. */
+		jump: { pill: 'Go to project' },
+		/** Back to the top left at fit width. */
+		recenter: 'Recenter',
+		/** Following an inherited "Hold upstream" badge to the task causing it. */
+		cause: {
+			/** Appended to the badge's own tooltip. */
+			badgeTitle: '{reason}. Click to go to it.',
+			waiting: '“{name}” is waiting on “{cause}”',
+			/** The cause is filtered off the graph, so its details open instead. */
+			hidden: '“{name}” is waiting on “{cause}”, which isn’t on the graph',
+			position: '{index} of {count}',
+			back: 'Back',
+			next: 'Next',
+			close: 'Dismiss',
+		},
 		/** The hover controls on a card: the `+` handles, the move grip, break-link. */
 		handle: {
 			addBefore: 'New task before “{name}”',
@@ -146,6 +162,8 @@ export const en = {
 			nextUp: 'Next up',
 		},
 		nextUpCount: '{shown} of {ready} ready',
+		start: 'Start',
+		startLabel: 'Start “{name}”',
 		nextUpHint: 'Ready to start: dated first, then by priority and what it unblocks.',
 		showAllOverdue: 'Show all {count}',
 		showFewerOverdue: 'Show fewer',

@@ -464,6 +464,60 @@ describe('buildTaskGraph', () => {
 	});
 });
 
+describe('buildTaskGraph: undated Future tasks share a row', () => {
+	const future = (id: string, overrides: Partial<Task> = {}) =>
+		makeTask({ path: `Tasks/${id}.md`, name: id, status: 'Future', parent_task: 'Tasks/p', ...overrides });
+	const project = makeTask({ path: 'Tasks/p.md', name: 'P', type: 'project' });
+	const layoutOf = (tasks: Task[], futureStatus: string | null = 'Future') => {
+		const layout = buildTaskGraph([project, ...tasks], { futureStatus });
+		return { layout, at: (id: string) => layout.nodes.find((node) => node.task.name === id)! };
+	};
+
+	it('puts them side by side on one row of their lane, below its open work', () => {
+		const { layout, at } = layoutOf([
+			future('a'), future('b'), future('c'),
+			makeTask({ path: 'Tasks/x.md', name: 'x', parent_task: 'Tasks/p' }),
+		]);
+		expect([at('a'), at('b'), at('c')].map((node) => [node.column, node.row])).toEqual([[0, 1], [1, 1], [2, 1]]);
+		expect(at('x').row).toBe(0);
+		expect(layout.rows).toBe(2);
+	});
+
+	it('gives each lane its own row', () => {
+		const { at } = layoutOf([future('a'), future('b'), future('u', { parent_task: null }), future('v', { parent_task: null })]);
+		expect(at('a').row).toBe(at('b').row);
+		expect(at('u').row).toBe(at('v').row);
+		expect(at('u').row).toBeGreaterThan(at('a').row);
+		expect(at('u').column).toBe(0);
+	});
+
+	it('leaves dated and linked Future tasks in their usual places', () => {
+		const { at } = layoutOf([
+			future('a'), future('b'),
+			future('due', { due_date: '2026-05-01' }),
+			future('start', { start_date: '2026-05-02' }),
+			future('up'), future('down', { depends_on: ['Tasks/up'] }),
+		]);
+		const shared = at('a').row;
+		expect(at('b').row).toBe(shared);
+		for (const id of ['due', 'start', 'up', 'down']) expect(at(id).row, id).not.toBe(shared);
+		expect(at('down').row).toBe(at('up').row);
+	});
+
+	it('keeps finished branches below the shared row', () => {
+		const { at } = layoutOf([
+			future('a'), future('b'),
+			makeTask({ path: 'Tasks/d.md', name: 'd', status: 'Done', is_complete: true, parent_task: 'Tasks/p' }),
+		]);
+		expect(at('d').row).toBeGreaterThan(at('a').row);
+	});
+
+	it('packs nothing in a vault with no Future status', () => {
+		const { at } = layoutOf([future('a'), future('b')], null);
+		expect(at('a').row).not.toBe(at('b').row);
+	});
+});
+
 describe('findSettledPaths', () => {
 	const done = { status: 'Done', is_complete: true } as const;
 	const settledOf = (tasks: Task[]) => [...findSettledPaths(tasks, buildTaskGraph(tasks, {}).edges)].sort();

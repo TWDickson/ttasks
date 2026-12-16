@@ -8,6 +8,7 @@
 <script lang="ts">
 	// The sticky project-name chips down the dependency graph's left gutter. They
 	// live inside the scaled stage, so positions are in layout (unscaled) pixels.
+	import { laneContentInsets, type StageRange } from '../../store/graph/graphViewport';
 	import { laneHeaderClass } from '../../store/graph/graphPresentation';
 	import { icon } from '../../utils/icon';
 
@@ -15,11 +16,28 @@
 	export let laneWidth: number;
 	/** Horizontal scroll, in layout pixels — keeps the chips pinned to the viewport's left edge. */
 	export let stickyOffset: number;
+	/** The part of the stage on screen: a tall lane's title, count and `+` stay inside it. */
+	export let visibleRange: StageRange | null = null;
 	export let onAddTask: (projectPath: string) => void;
 
 	const COMPACT_HEIGHT = 132;
 	// Labels rotate to vertical early so the slim gutter fits them without clipping.
 	const ROTATE_LABEL_LENGTH = 8;
+
+	// Room for a readable title, the count and the `+`. Below this much visible
+	// lane the content scrolls away with the lane instead of shrinking further.
+	const MIN_PINNED_CONTENT = 180;
+	// The plain chip's own padding (`.tt-dependency-lane-header`); project chips have none.
+	const PLAIN_CHIP_PADDING = 8;
+
+	// The chip keeps the whole lane's height; only its content is pushed inward.
+	function headerStyle(lane: DependencyLaneHeader, range: StageRange | null): string {
+		const box = `top:${lane.topPx}px;height:${lane.heightPx}px;`;
+		const inset = laneContentInsets(lane, range, MIN_PINNED_CONTENT);
+		if (inset.top === 0 && inset.bottom === 0) return box;
+		const base = isProjectLane(lane) ? 0 : PLAIN_CHIP_PADDING;
+		return `${box}padding-top:${base + inset.top}px;padding-bottom:${base + inset.bottom}px;`;
+	}
 
 	// Only genuine project lanes are clickable — satellite / unassigned strips
 	// aren't a project you can parent a task to.
@@ -74,7 +92,7 @@
 			statically framed and the chain trace is the only highlight. -->
 			<div
 				class={`${headerClass(lane)} is-clickable`}
-				style={`top:${lane.topPx}px;height:${lane.heightPx}px;`}
+				style={headerStyle(lane, visibleRange)}
 			>
 				<div class="tt-dependency-lane-focus">
 					<span class="tt-dependency-lane-label">
@@ -94,7 +112,7 @@
 		{:else}
 			<div
 				class={headerClass(lane)}
-				style={`top:${lane.topPx}px;height:${lane.heightPx}px;`}
+				style={headerStyle(lane, visibleRange)}
 				aria-hidden="true"
 			>
 				<span class="tt-dependency-lane-label">{lane.label}</span>

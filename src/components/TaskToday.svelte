@@ -33,6 +33,20 @@
 	/** Opens guided catch-up; `paths` narrows it to those tasks. Absent hides the entry points. */
 	export let onCatchUp: ((paths?: string[]) => void) | undefined = undefined;
 
+	/** Starts a Next up task. Absent hides the Start buttons. */
+	export let onStart: ((path: string) => void) | undefined = undefined;
+
+	// A started row leaves Next up and the rows below move into its place, so a
+	// double-click would start the next task too. Ignore a second press that soon.
+	const START_COOLDOWN_MS = 700;
+	let lastStartAt = 0;
+	function start(path: string): void {
+		const now = Date.now();
+		if (now - lastStartAt < START_COOLDOWN_MS) return;
+		lastStartAt = now;
+		onStart?.(path);
+	}
+
 	/** How many overdue rows show before "Show all". */
 	const OVERDUE_CAP = 3;
 
@@ -233,7 +247,7 @@
 				</h3>
 				<ul class="tt-task-list">
 					{#each plan.nextUp as task (task.path)}
-						<TaskRow {task} {schedule} {palette} {onOpen} {onContextMenu} {onHoverPreview} {onOpenCaptured}
+						<TaskRow onStart={onStart ? start : undefined} {task} {schedule} {palette} {onOpen} {onContextMenu} {onHoverPreview} {onOpenCaptured}
 							impediment={impedimentBadges?.get(task.path)}
 							active={$activeTaskPath === task.path}
 							{selectable} selected={selectedPaths.has(task.path)} {onSelect} />
@@ -246,7 +260,9 @@
 
 <style>
 	.tt-today {
-		padding: var(--size-4-2, 8px) var(--size-4-1, 4px);
+		/* The bottom space lets the last row's Start button scroll clear of the
+		create-task FAB. */
+		padding: var(--size-4-2, 8px) var(--size-4-1, 4px) calc(88px + env(safe-area-inset-bottom, 0px));
 		display: flex;
 		flex-direction: column;
 		gap: var(--size-4-4, 16px);

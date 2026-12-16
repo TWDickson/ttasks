@@ -12,6 +12,34 @@ Full detail for anything summarized here is recoverable from git.
 
 ---
 
+## 2026-12-16 — Graph navigation batch, Start on Next up
+
+Step 6's graph half plus the Start button Taylor asked for on 2026-12-09.
+
+- **Pinned lane titles are computed, not `position: sticky`.** The lane headers
+  live in a `transform: scale()` stage and sticky offsets ignore transforms, so
+  sticky would drift at any zoom but 100%. `store/graph/graphViewport.ts` works
+  out how far to push a header's content in from each end; the chip itself still
+  spans the lane. Below 180px of visible lane the content leaves with the lane.
+- **The badge isn't a button.** A graph card already is one, so the graph reads
+  the click target. On touch it also checks the real point: Chromium retargets a
+  near miss to the nearest tappable-looking element, and the badge's hover and
+  cursor styles were enough to turn taps on the *title* into "go to cause". Found
+  in the rig with touch emulation; those styles are now mouse-only.
+- **Following a cause pins it**, so its chain (which includes the card you came
+  from) lights up, and the "X is waiting on Y" bar lives exactly as long as that
+  pin. Several causes are stepped through with Next, ones on the graph first.
+- **The Future row** takes consecutive columns from 0 in its lane, between the
+  open work and finished branches. Without a configured Future status nothing is
+  packed.
+- **Start reuses the quick action**, so status, start date and notice match the
+  context menu. A second press within 700ms is ignored: the list reflows under
+  the pointer, so a double-click would have started the next task as well.
+- Today's list gained bottom space, since the `+` button sat on the last row's
+  Start.
+
+Verified in the rig (desktop, phone with touch, light theme); not in Obsidian.
+
 ## 2026-12-09 — Today rebuilt, Agenda becomes Forecast, guided catch-up
 
 - **Mocked up first, then decided with Taylor** (design canvas, 2026-12-08/09):

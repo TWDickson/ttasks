@@ -2,7 +2,7 @@
 	// The dependency graph: project swim lanes of task cards joined by dependency
 	// edges, with pan/zoom, a click-pinned chain highlight, and hover `+` buttons
 	// that spawn a blocker or a dependent. Takes callbacks, never the plugin.
-	import { onMount } from 'svelte';
+	import { onMount, tick } from 'svelte';
 	import type { Readable } from 'svelte/store';
 	import type { Task } from '../../types';
 	import type { CalendarConfig } from '../../store/graph/taskGraphDates';
@@ -13,6 +13,7 @@
 	import { computeGraphQualityMetrics, graphLayoutKey } from '../../store/graph/graphQualityMetrics';
 	import { buildLaneHeaders } from '../../store/graph/graphLaneLayout';
 	import { computeDependencyLaneWidth, isReadyNode } from '../../store/graph/graphPresentation';
+	import { cardScrollTarget, laneScrollTarget, visibleStageRange, type ScrollBox, type ScrollTarget } from '../../store/graph/graphViewport';
 	import { computeTrace } from '../../store/graph/graphTrace';
 	import { formatDateISO } from '../../store/graph/graphTimeline';
 	import { buildTaskSchedule } from '../../store/taskSchedule';
@@ -22,6 +23,7 @@
 	import { createPanZoomGestures } from './panZoomGestures';
 	import GraphProjectFilter from './GraphProjectFilter.svelte';
 	import DependencyLaneHeaders, { type DependencyLaneHeader } from './DependencyLaneHeaders.svelte';
+	import GraphLaneJumper from './GraphLaneJumper.svelte';
 	import GraphNodeCard from './GraphNodeCard.svelte';
 	import { planConnect, planDisconnect, planInsertBefore, planMoveToLane, type GraphEditPlan } from '../../store/graph/graphEdits';
 	import { t } from '../../i18n';
@@ -30,6 +32,8 @@
 	export let palette: BadgePalette;
 	/** Inherited Blocked/Hold/Future, by task path (upstream impediments only). */
 	export let impedimentBadges: Map<string, ImpedimentBadge> = new Map();
+	/** `StatusPolicy.future`: its undated, unlinked tasks share one row per lane. */
+	export let futureStatus: string | null = null;
 	export let activeTaskPath: Readable<string | null>;
 	export let calendarConfig: CalendarConfig;
 	export let diagnosticsEnabled: boolean;
@@ -72,11 +76,14 @@
 	let lastDiagnosticsKey = '';
 	let scrollEl: HTMLDivElement | null = null;
 	let viewportWidth = 0;
+	let viewportHeight = 0;
 	let scrollLeft = 0;
+	let scrollTop = 0;
 	// The scroll box's left padding (20px, 8px on narrow widths): the sticky lane
 	// headers slide over it once the graph scrolls, so nothing panned behind them
 	// shows through on their far side.
 	let scrollPadLeft = 0;
+	let scrollPadTop = 0;
 	// GP3: paths of projects the user has hidden. Persisted through the callback
 	// so the choice survives re-renders and reloads.
 	let hiddenProjectPaths = new Set<string>(initialHiddenProjects);
@@ -141,6 +148,7 @@
 		padding: GRAPH_PADDING,
 		paddingLeft: GRAPH_PADDING_LEFT,
 		calendarConfig,
+		futureStatus,
 	});
 	// User zoom multiplies the fit-to-width base scale; Ctrl/Cmd+wheel, toolbar
 	// buttons, and drag-panning make large graphs navigable. The fit is taken
@@ -167,6 +175,7 @@
 	// scroll box's padding and their own inset (`.tt-dependency-lanes`, 8px in
 	// stage units), which otherwise left a strip where panned content showed.
 	$: laneStickyOffset = scale > 0 ? Math.max(0, (scrollLeft - scrollPadLeft) / scale - LANE_COLUMN_INSET) : 0;
+	$: visibleRange = visibleStageRange(scrollTop, viewportHeight, scrollPadTop, scale);
 	$: nodesByPath = new Map(layout.nodes.map((node) => [node.path, node]));
 	$: edgeAttachments = computeEdgeAttachments(layout.nodes, layout.edges, nodesByPath);
 	$: laneHeaders = buildLaneHeaders(
@@ -195,6 +204,11 @@
 	});
 	// Satellites are thin strips; keep them out of the shared gutter-width sizing.
 	$: laneWidth = computeDependencyLaneWidth(laneHeaders.filter((lane) => !lane.isSatellite), LANE_MIN_WIDTH, LANE_MAX_WIDTH);
+	// The jumper's menu: by name like the Projects filter, Unassigned last.
+	$: jumpLanes = laneHeaders
+		.filter((lane) => !lane.isSatellite)
+		.sort((left, right) => Number(left.key === '__unassigned__') - Number(right.key === '__unassigned__')
+			|| left.label.localeCompare(right.label));
 	$: readyCount = layout.nodes.filter(isReadyNode).length;
 
 	$: if (diagnosticsEnabled) {
@@ -213,8 +227,17 @@
 
 	function updateViewport(): void {
 		viewportWidth = scrollEl?.clientWidth ?? 0;
+		viewportHeight = scrollEl?.clientHeight ?? 0;
+		const style = scrollEl ? getComputedStyle(scrollEl) : null;
+		scrollPadLeft = style ? parseFloat(style.paddingLeft) || 0 : 0;
+		scrollPadTop = style ? parseFloat(style.paddingTop) || 0 : 0;
+		syncScroll();
+	}
+
+	/** Every path that moves the scroll box ends here, so the pinned headers follow. */
+	function syncScroll(): void {
 		scrollLeft = scrollEl?.scrollLeft ?? 0;
-		scrollPadLeft = scrollEl ? parseFloat(getComputedStyle(scrollEl).paddingLeft) || 0 : 0;
+		scrollTop = scrollEl?.scrollTop ?? 0;
 	}
 
 	let resizeObserver: ResizeObserver | null = null;
@@ -228,6 +251,7 @@
 			resizeObserver?.disconnect();
 			resizeObserver = null;
 			cancelHoverClear();
+			clearLocated();
 		};
 	});
 
@@ -276,7 +300,7 @@
 			const cy = anchor ? anchor.clientY - rect.top : el.clientHeight / 2;
 			el.scrollLeft = (el.scrollLeft + cx) * (next / prev) - cx;
 			el.scrollTop = (el.scrollTop + cy) * (next / prev) - cy;
-			scrollLeft = el.scrollLeft;
+			syncScroll();
 		});
 	}
 
@@ -295,8 +319,113 @@
 		// So does a tap on empty canvas — the old empty-canvas deselect.
 		onEmptyTap: () => { pinnedTracePath = null; },
 		onPanningChange: (panning) => { isPanning = panning; },
-		onScroll: () => { scrollLeft = scrollEl?.scrollLeft ?? 0; },
+		onScroll: syncScroll,
 	});
+
+	// ── Go to: recenter, project jumper, "what's holding this up?" ──────────────
+
+	/** The card or lane just scrolled to; it pulses briefly. */
+	let locatedKey: string | null = null;
+	let locatedTimer: ReturnType<typeof setTimeout> | null = null;
+
+	function clearLocated(): void {
+		if (locatedTimer !== null) clearTimeout(locatedTimer);
+		locatedTimer = null;
+		locatedKey = null;
+	}
+
+	function markLocated(key: string): void {
+		clearLocated();
+		locatedKey = key;
+		locatedTimer = setTimeout(clearLocated, 1900);
+	}
+
+	function scrollBox(): ScrollBox {
+		return { width: viewportWidth, height: viewportHeight, padLeft: scrollPadLeft, padTop: scrollPadTop, scale };
+	}
+
+	function scrollToTarget(target: ScrollTarget): void {
+		const reduced = !!window.matchMedia?.('(prefers-reduced-motion: reduce)').matches;
+		scrollEl?.scrollTo({ ...target, behavior: reduced ? 'auto' : 'smooth' });
+	}
+
+	/** Back to how the graph opens: top left, at fit width. */
+	async function recenter(): Promise<void> {
+		resetZoom();
+		await tick();
+		scrollToTarget({ left: 0, top: 0 });
+	}
+
+	function goToLane(key: string): void {
+		const lane = laneHeaders.find((header) => header.key === key);
+		if (!lane) return;
+		const cards = layout.nodes.filter((node) => (node.laneKey ?? '__unassigned__') === key);
+		const firstCardX = Math.min(...cards.map((node) => node.x));
+		scrollToTarget(laneScrollTarget(lane, Number.isFinite(firstCardX) ? firstCardX : 0, GRAPH_PADDING_LEFT, scrollBox()));
+		markLocated(key);
+	}
+
+	function goToCard(node: TaskGraphNode): void {
+		scrollToTarget(cardScrollTarget(node, laneWidth, scrollBox()));
+		markLocated(node.path);
+	}
+
+	/** Following a card's inherited "Hold upstream" badge to whatever causes it. */
+	interface CauseFocus {
+		from: string;
+		/** Causes on the graph first, then the ones a filter hides. */
+		causes: string[];
+		index: number;
+		/** The pin this set. Any other pin change means the user moved on. */
+		pin: string;
+	}
+	let causeFocus: CauseFocus | null = null;
+	$: if (causeFocus && pinnedTracePath !== causeFocus.pin) causeFocus = null;
+	$: causeFrom = causeFocus ? planningTasks.find((task) => task.path === causeFocus?.from) : undefined;
+	$: causeTask = causeFocus ? planningTasks.find((task) => task.path === causeFocus?.causes[causeFocus.index]) : undefined;
+
+	function followCauses(path: string): void {
+		const causes = impedimentBadges.get(path)?.causes ?? [];
+		if (causes.length === 0) return;
+		const shown = causes.filter((cause) => nodesByPath.has(cause));
+		const hidden = causes.filter((cause) => !nodesByPath.has(cause));
+		showCause(path, [...shown, ...hidden], 0);
+	}
+
+	// Pinning the cause lights up its chain, which includes the card we came from.
+	function showCause(from: string, causes: string[], index: number): void {
+		const cause = causes[index];
+		const node = nodesByPath.get(cause);
+		highlightReady = false;
+		pinnedTracePath = node ? cause : from;
+		causeFocus = { from, causes, index, pin: pinnedTracePath };
+		if (node) goToCard(node);
+		else onOpen(cause);
+	}
+
+	function nextCause(): void {
+		if (causeFocus) showCause(causeFocus.from, causeFocus.causes, (causeFocus.index + 1) % causeFocus.causes.length);
+	}
+
+	function backFromCause(): void {
+		const node = causeFocus ? nodesByPath.get(causeFocus.from) : undefined;
+		pinnedTracePath = null;
+		if (node) goToCard(node);
+	}
+
+	/**
+	 * Whether a press on a card landed on its impediment badge. For touch the point
+	 * itself has to be inside: mobile browsers retarget a near miss to the nearest
+	 * tappable-looking element, which would turn taps on the title into this.
+	 */
+	function onImpedimentBadge(event: MouseEvent): boolean {
+		const hit = event.target instanceof Element ? event.target.closest('.tt-graph-impediment-hit') : null;
+		if (!hit) return false;
+		if (!('pointerType' in event) || event.pointerType !== 'touch') return true;
+		const box = hit.getBoundingClientRect();
+		return event.clientX >= box.left && event.clientX <= box.right
+			&& event.clientY >= box.top && event.clientY <= box.bottom;
+	}
 
 	// ── Hover state + click-pinned chain highlight ──────────────────────────────
 
@@ -382,12 +511,17 @@
 		if (event.pointerType !== 'touch') return;
 		if (gestures.moved || drag?.active) return;
 		lastTouchOpenAt = Date.now();
-		onNodeClick(path);
+		if (onImpedimentBadge(event)) followCauses(path);
+		else onNodeClick(path);
 	}
-	function onNodeClickEvent(path: string): void {
+	function onNodeClickEvent(event: MouseEvent, path: string): void {
 		// Ignore the synthesized click Android emits right after a handled touch tap.
 		if (Date.now() - lastTouchOpenAt < 700) return;
 		if (justDragged()) return;
+		if (onImpedimentBadge(event)) {
+			followCauses(path);
+			return;
+		}
 		onNodeClick(path);
 	}
 
@@ -507,7 +641,7 @@
 		else if (clientX > rect.right - AUTOSCROLL_EDGE_PX) el.scrollLeft += AUTOSCROLL_STEP_PX;
 		if (clientY < rect.top + AUTOSCROLL_EDGE_PX) el.scrollTop -= AUTOSCROLL_STEP_PX;
 		else if (clientY > rect.bottom - AUTOSCROLL_EDGE_PX) el.scrollTop += AUTOSCROLL_STEP_PX;
-		scrollLeft = el.scrollLeft;
+		syncScroll();
 	}
 
 	function onDragMove(event: PointerEvent): void {
@@ -666,6 +800,9 @@
 
 <div class="tt-graph-toolbar">
 	<div class="tt-graph-summary">
+		{#if jumpLanes.length > 1}
+			<GraphLaneJumper lanes={jumpLanes} onJump={goToLane} />
+		{/if}
 		{#if layout.blockedEdgeCount > 0}
 			<div class="tt-graph-pill tt-graph-pill-alert">
 				<span class="tt-graph-pill-label">Blocked chains</span>
@@ -721,7 +858,7 @@
 			bind:this={scrollEl}
 			role="application"
 			aria-labelledby="tt-dep-graph-legend"
-			on:scroll={() => { scrollLeft = scrollEl?.scrollLeft ?? 0; }}
+			on:scroll={syncScroll}
 			on:wheel|nonpassive={onWheel}
 			on:pointerdown={gestures.pointerdown}
 			on:pointermove={gestures.pointermove}
@@ -739,6 +876,7 @@
 						{#each laneHeaders as lane (lane.key)}
 							<div
 								class="tt-dependency-lane-frame"
+								class:is-located={locatedKey === lane.key}
 								class:is-drop-target={dropTarget?.kind === 'lane' && dropTarget.key === lane.key}
 								style={`top:${lane.topPx * scale}px;height:${lane.heightPx * scale}px;`}
 							></div>
@@ -751,6 +889,7 @@
 							headers={laneHeaders}
 							{laneWidth}
 							stickyOffset={laneStickyOffset}
+							{visibleRange}
 							onAddTask={onCreateInProject}
 						/>
 					{/if}
@@ -797,9 +936,10 @@
 							active={$activeTaskPath === node.path}
 							ready={highlightReady && isReadyNode(node)}
 							traced={!!traceSets?.nodes.has(node.path)}
+							located={locatedKey === node.path}
 							dragOffset={draggingPath === node.path ? dragOffset : null}
 							dropState={dropStateFor(node.path, dropTarget)}
-							on:click={() => onNodeClickEvent(node.path)}
+							on:click={(event) => onNodeClickEvent(event, node.path)}
 							on:pointerdown={(event) => { if (event.pointerType !== 'touch') beginDrag(event, 'move', node); }}
 							on:pointerup={(event) => onNodePointerUp(event, node.path)}
 							on:keydown={onNodeKeydown}
@@ -891,6 +1031,23 @@
 				{dropTarget ? dropTarget.label : drag.source.task.name}
 			</div>
 		{/if}
+		{#if causeFocus && causeFrom && causeTask}
+			<div class="tt-graph-cause" role="status">
+				<span class="tt-graph-cause-text">
+					{t(nodesByPath.has(causeTask.path) ? 'graph.cause.waiting' : 'graph.cause.hidden', { name: causeFrom.name, cause: causeTask.name })}
+				</span>
+				<span class="tt-graph-cause-actions">
+					{#if causeFocus.causes.length > 1}
+						<span class="tt-count">{t('graph.cause.position', { index: causeFocus.index + 1, count: causeFocus.causes.length })}</span>
+						<button type="button" class="tt-btn tt-btn-sm" on:click={nextCause}>{t('graph.cause.next')}</button>
+					{/if}
+					<button type="button" class="tt-btn tt-btn-sm" on:click={backFromCause}>{t('graph.cause.back')}</button>
+					<button type="button" class="tt-zoom-btn" aria-label={t('graph.cause.close')} on:click={() => { pinnedTracePath = null; }}>
+						<span class="tt-zoom-icon" use:icon={'x'}></span>
+					</button>
+				</span>
+			</div>
+		{/if}
 		<div class="tt-graph-zoom tt-graph-zoom-float" role="group" aria-label="Zoom (or Ctrl+scroll)">
 			<button type="button" class="tt-zoom-btn" aria-label="Zoom out" on:click={() => zoomBy(1 / 1.25)}>
 				<span class="tt-zoom-icon" use:icon={'minus'}></span>
@@ -900,6 +1057,9 @@
 			</button>
 			<button type="button" class="tt-zoom-btn" aria-label="Zoom in" on:click={() => zoomBy(1.25)}>
 				<span class="tt-zoom-icon" use:icon={'plus'}></span>
+			</button>
+			<button type="button" class="tt-zoom-btn tt-zoom-recenter" aria-label={t('graph.recenter')} on:click={recenter}>
+				<span class="tt-zoom-icon" use:icon={'locate-fixed'}></span>
 			</button>
 		</div>
 	</div>
@@ -943,6 +1103,45 @@
 		min-width: 44px;
 	}
 
+	/* "X is waiting on Y", with the way back. Bottom centre, narrow enough to
+	leave both bottom corners to the create-task FAB. */
+	.tt-graph-cause {
+		position: absolute;
+		bottom: 14px;
+		left: 50%;
+		transform: translateX(-50%);
+		z-index: 11;
+		display: flex;
+		flex-wrap: wrap;
+		align-items: center;
+		justify-content: center;
+		gap: 6px 12px;
+		width: max-content;
+		max-width: min(620px, calc(100% - 160px));
+		padding: 6px 8px 6px 14px;
+		border: 1px solid color-mix(in srgb, var(--interactive-accent) 45%, var(--background-modifier-border));
+		border-radius: 12px;
+		background: var(--background-primary);
+		box-shadow: 0 4px 14px rgba(var(--mono-rgb-100), 0.18);
+		font-size: var(--font-ui-small);
+	}
+
+	.tt-graph-cause-text {
+		min-width: 0;
+		overflow-wrap: anywhere;
+	}
+
+	.tt-graph-cause-actions {
+		display: inline-flex;
+		align-items: center;
+		gap: 6px;
+	}
+
+	.tt-dependency-lane-frame.is-located {
+		border-color: var(--interactive-accent);
+		box-shadow: 0 0 0 2px color-mix(in srgb, var(--interactive-accent) 45%, transparent);
+	}
+
 	/* Touch devices: zoom controls need ≥44px hit targets. */
 	@media (pointer: coarse) {
 		.tt-zoom-btn {
@@ -952,6 +1151,14 @@
 
 		.tt-zoom-reset {
 			min-width: 56px;
+		}
+	}
+
+	/* Phone width: the control floats over the first row of cards, so keep it to
+	three buttons. Recenter also resets the zoom, which is all the percentage does. */
+	@media (max-width: 480px) {
+		.tt-zoom-reset {
+			display: none;
 		}
 	}
 

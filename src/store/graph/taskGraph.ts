@@ -80,6 +80,11 @@ export interface BuildTaskGraphOptions {
 	laneGap?: number;
 	/** Universal calendar config threaded to the working-day date math. */
 	calendarConfig?: CalendarConfig;
+	/**
+	 * The vault's Future status (`StatusPolicy.future`). Its undated, unlinked
+	 * tasks share one row per lane. Absent or null packs nothing.
+	 */
+	futureStatus?: string | null;
 }
 
 interface ComponentInfo {
@@ -172,6 +177,10 @@ const DEFAULT_LANE_GAP = 40;
  * priority. A completed node that still leads into open work isn't settled and
  * stays on its chain's spine; a settled node hanging off an open one still
  * follows the spine rule from it.
+ *
+ * Between the two, `sharedRowPaths` all take one fresh row: undated Future tasks
+ * with no links, which have no order to show. `buildTaskGraph` gives each its own
+ * column, so they sit side by side.
  */
 function packLaneNodeRows(
 	laneNodes: TaskGraphNode[],
@@ -180,6 +189,7 @@ function packLaneNodeRows(
 	allNodesByPath: Map<string, TaskGraphNode>,
 	temporalKeyByPath: Map<string, number>,
 	settledPaths: ReadonlySet<string>,
+	sharedRowPaths: ReadonlySet<string>,
 	nodeHeight: number,
 	verticalGap: number,
 	padding: number,
@@ -222,9 +232,13 @@ function packLaneNodeRows(
 	const temporalKey = (node: TaskGraphNode): number =>
 		temporalKeyByPath.get(node.path) ?? Number.POSITIVE_INFINITY;
 
-	for (const settledPass of [false, true]) {
+	const passOf = (node: TaskGraphNode): 'open' | 'shared' | 'settled' =>
+		sharedRowPaths.has(node.path) ? 'shared' : settledPaths.has(node.path) ? 'settled' : 'open';
+
+	for (const pass of ['open', 'shared', 'settled'] as const) {
+		const sharedRow = nextFreshRow;
 		for (const col of sortedCols) {
-			const colNodes = byColumn.get(col)!.filter((node) => settledPaths.has(node.path) === settledPass);
+			const colNodes = byColumn.get(col)!.filter((node) => passOf(node) === pass);
 
 			// Sort by predecessor average so the column lays out top-to-bottom in the
 			// order its predecessors appear; break ties by date so same-depth nodes
@@ -239,7 +253,9 @@ function packLaneNodeRows(
 				const preds = sameLanePreds(node);
 
 				let ideal: number;
-				if (preds.length === 0) {
+				if (pass === 'shared') {
+					ideal = sharedRow;
+				} else if (preds.length === 0) {
 					// Root / independent start: own fresh row.
 					ideal = nextFreshRow;
 				} else if (preds.length > 1) {
@@ -444,6 +460,19 @@ export function buildTaskGraph(tasks: Task[], options: BuildTaskGraphOptions): T
 		componentDateKey.set(component.id, minDate);
 	}
 
+	// Undated Future tasks with no links have no order to show, so instead of
+	// stepping down the date diagonal below they take consecutive columns of one
+	// shared row per lane (feedback 2026-12-08).
+	const sharedRowPaths = new Set<string>();
+	const isUndatedFuture = (task: Task): boolean =>
+		!!options.futureStatus
+		&& task.status === options.futureStatus
+		&& !task.is_complete
+		&& !task.start_date
+		&& !task.due_date
+		&& !resolvedTemporalDates.has(task.path);
+	const sharedRowCountByLane = new Map<string | null, number>();
+
 	const datedComponentsByLane = new Map<string | null, ComponentInfo[]>();
 	for (const component of components) {
 		const dateKey = componentDateKey.get(component.id) ?? Infinity;
@@ -462,6 +491,16 @@ export function buildTaskGraph(tasks: Task[], options: BuildTaskGraphOptions): T
 			laneKeys.add(resolveOwningProjectPath(componentTask, allTaskByPath));
 		}
 		const laneKey = laneKeys.size === 1 ? [...laneKeys][0] : null;
+
+		const soleTask = component.paths.length === 1 ? taskByPath.get(component.paths[0]) : undefined;
+		if (soleTask && isUndatedFuture(soleTask)) {
+			const column = sharedRowCountByLane.get(laneKey) ?? 0;
+			sharedRowCountByLane.set(laneKey, column + 1);
+			sharedRowPaths.add(soleTask.path);
+			component.level = column;
+			continue;
+		}
+
 		const bucket = datedComponentsByLane.get(laneKey) ?? [];
 		bucket.push(component);
 		datedComponentsByLane.set(laneKey, bucket);
@@ -698,7 +737,7 @@ export function buildTaskGraph(tasks: Task[], options: BuildTaskGraphOptions): T
 		const startRow = laneRowCursor;
 		const endRow = packLaneNodeRows(
 			laneNodes, startRow, edges, new Map(nodes.map((n) => [n.path, n])),
-			temporalKeyByPath, settledPaths, nodeHeight, verticalGap, padding,
+			temporalKeyByPath, settledPaths, sharedRowPaths, nodeHeight, verticalGap, padding,
 		);
 		laneBands.set(laneKey, {
 			startRow,

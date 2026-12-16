@@ -42,6 +42,8 @@
 	export let keyboardFocused = false;
 	/** Promote callback for captured/external tasks. */
 	export let onPromote: ((task: ExternalTask) => void) | undefined = undefined;
+	/** Shows a Start button (Today's Next up). */
+	export let onStart: ((path: string) => void) | undefined = undefined;
 	/** Resolved dependency-chain schedule, used for the projected-date badge. */
 	export let schedule: Map<string, ResolvedTaskDate> | undefined = undefined;
 	/** Derived upstream Blocked/Hold cascade (#8); absent when nothing impedes. */
@@ -193,6 +195,14 @@
 	{#if showInlineReopen}
 		<button type="button" class="tt-inline-reopen" on:click={handleRestore} aria-label="Reopen task">Reopen</button>
 	{/if}
+	{#if onStart && !isCaptured}
+		<button
+			type="button"
+			class="tt-btn tt-btn-sm tt-inline-start"
+			aria-label={t('today.startLabel', { name: task.name })}
+			on:click|stopPropagation={() => onStart?.(task.path)}
+		>{t('today.start')}</button>
+	{/if}
 	{#if isCaptured}
 		<button type="button" class="tt-inline-promote" on:click={handlePromote} aria-label="Promote task">Promote</button>
 	{/if}
@@ -340,6 +350,19 @@
 	.tt-inline-reopen:hover {
 		color: var(--text-normal);
 		background: var(--interactive-hover, var(--background-modifier-hover));
+	}
+
+	.tt-inline-start {
+		position: relative;
+		flex-shrink: 0;
+		margin: 0 var(--tt-space-2, 8px) 0 var(--tt-space-1, 4px);
+	}
+
+	@media (pointer: coarse) {
+		.tt-task .tt-inline-start {
+			min-width: 44px;
+			min-height: 44px;
+		}
 	}
 
 	.tt-inline-promote {

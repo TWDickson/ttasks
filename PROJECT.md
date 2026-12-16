@@ -22,12 +22,12 @@ one-liner here. Open items keep their full rationale; closed ones don't.
 
 ---
 
-## Current state (2026-11-06)
+## Current state (2026-12-16)
 
 | | |
 | --- | --- |
-| Version | `0.2.3` published 2026-10-23 (link-alias refresh on rename, form-control labels); `main` is 10+ commits ahead, unreleased (→ 0.2.4). Rows below name the first version carrying each change. Not on the community list — deliberate |
-| Tests | **2024 passing, 161 files** (`npm run check` = lint → build → test; re-run 2026-11-06) |
+| Version | `0.2.14` published 2026-12-09 (Today rebuilt, Forecast, guided catch-up). On `main` for **0.2.15**: the graph navigation batch and Today's Start button. Rows below name the first version carrying each change. Not on the community list — deliberate |
+| Tests | **2258 passing, 177 files** (`npm run check` = lint → build → test; re-run 2026-12-16) |
 | CI | Green on push/PR/dispatch, Node **22 + 24** matrix; rig smoke covers 13 scenes |
 | Release | `npm version patch && git push --follow-tags` |
 | Deploy | `npm run build` copies into the vault; `npm run dev` does not |
@@ -39,9 +39,8 @@ search/filter, dependency graph, reminders, quick actions, archive/logbook, the
 Pomodoro, and Share/Sync all ship.
 
 **Nothing gates a release any more.** The `ttask_*` cutover shipped in 0.2.2
-(migration run). The next release, **0.2.4**, carries the rail version label,
-the Pomodoro ribbon icon, finished graph branches sinking (#16), clearer
-selected chips in the detail pane, and the AR-1/4/8/9 refactors, native popover menus, and the i18n plumbing.
+(migration run). Next in the working order (§C, Feedback items) is the **task
+model design session** with Taylor, which the detail pane rework waits on.
 
 **No ⚖ call blocks any 🔴 item.** DT-2 and DT-5 are *decided* (2026-07-25) and
 only need implementing. The open taste calls are all UI polish (see §C).
@@ -93,7 +92,7 @@ flowchart LR
 
 - `[x]` **DT-1** — engine `today` injection *(2026-10-09; see HISTORY)*. Also
   closes TD-5 for the query engine.
-- `[x]` **DT-2 🔴 `due_time` is stored but semantically dead** — *(2026-10-09, unreleased: `time` field type + `TimeField`, detail-pane and create-modal control (shown only with a due date; clearing the date clears the time), `due-time-passed` reminder, `localTimeString`; gated by the existing "due today" toggle. Awaiting on-device check.)* Original scope: **decided
+- `[x]` **DT-2 🔴 `due_time` is stored but semantically dead** — *(2026-10-09, 0.2.2: `time` field type + `TimeField`, detail-pane and create-modal control (shown only with a due date; clearing the date clears the time), `due-time-passed` reminder, `localTimeString`; gated by the existing "due today" toggle. Awaiting on-device check.)* Original scope: **decided
   2026-07-25 (Taylor): make it real, reminders only.**
   - **Scope is bigger than the audit stated.** `due_time` is persisted, written,
     sortable, and offered in the query editor but consumed by nothing. It's also
@@ -114,7 +113,7 @@ flowchart LR
     is deliberately reduced to its calendar-date portion by `toCalendarDate`.
     `due_date` + `due_time` already *are* a local datetime split across two
     fields — this just makes the second one count.
-- `[x]` **DT-5 🟡 "This week" is a rolling 7 days, not a calendar week** — *(2026-10-09, unreleased: agenda This/Next Week are calendar weeks; new "Week starts on" setting (System default → Sunday/Monday override) under Working calendar; Logbook bucket key renamed `last-7-days`; `within_days` confirmed in the query editor's date operators. See HISTORY.)* Original scope:
+- `[x]` **DT-5 🟡 "This week" is a rolling 7 days, not a calendar week** — *(2026-10-09, 0.2.2: agenda This/Next Week are calendar weeks; new "Week starts on" setting (System default → Sunday/Monday override) under Working calendar; Logbook bucket key renamed `last-7-days`; `within_days` confirmed in the query editor's date operators. See HISTORY.)* Original scope:
   **decided 2026-07-25 (Taylor): real calendar weeks, keeping rolling windows
   where they suit.**
   - **Current** (`engine.ts`, `agendaBuckets.ts`): `today+1` → Tomorrow,
@@ -154,14 +153,14 @@ flowchart LR
 > the rename; only the rename + migration is the cutover. **MD-0** (route every
 > frontmatter key through `fmKey()`) is done — see HISTORY.
 
-- `[x]` **MD-1 🔴 prefix the schema `ttask_*`** — *(2026-10-13, unreleased; see
+- `[x]` **MD-1 🔴 prefix the schema `ttask_*`** — *(2026-10-13, 0.2.2; see
   HISTORY)* every stored key is `ttask_*`; `cssclasses` stays. Includes the
   unmigrated-vault guard (`schemaGuard.ts`: notice + writes paused).
-- `[x]` **MD-2 🔴 sparse writes** — *(2026-10-11, unreleased; see HISTORY)* only
+- `[x]` **MD-2 🔴 sparse writes** — *(2026-10-11, 0.2.2; see HISTORY)* only
   `type`/`name`/`status`/`created`/`status_changed` are always written; other keys
   are omitted on creation and deleted when cleared. Existing notes keep their full
   key sets until the MD-4 script strips them.
-- `[x]` **MD-3 🟡 stop persisting `blocks`** *(2026-10-11, unreleased; see HISTORY)* — it was a pure reverse index of
+- `[x]` **MD-3 🟡 stop persisting `blocks`** *(2026-10-11, 0.2.2; see HISTORY)* — it was a pure reverse index of
   `depends_on` and can be derived at load, which deletes the whole sync machinery
   and the `sync-blocks` command. CLAUDE.md and README updated.
 - `[x]` **MD-4 🟡 one-shot vault migration + dev-command pruning** — *(2026-10-22)*
@@ -180,18 +179,18 @@ flowchart LR
 
 RP-1 (month-end drift) was **fixed 2026-07-25** via a persisted anchor day. The
 remaining two items are resolved by the redesign below, which is specified in
-full because it's the largest single piece of open work. **RP-core landed 2026-10-11** (unreleased,
+full because it's the largest single piece of open work. **RP-core landed 2026-10-11** (0.2.2,
 unwired): `src/repeat/` holds the rule model, `normalize`, `describe` and
 `nextOccurrence`, proven equivalent to `store/recurrence.ts` by a differential
 test. **Wired 2026-10-13:** `Task.repeat` replaced the recurrence trio,
 completion/duplicate/capture/Share-Sync use the engine, `recurrence.ts` is gone.
 
-- `[x]` **RP-2 🟡 expressiveness** — *(2026-10-13, unreleased; see HISTORY)*
+- `[x]` **RP-2 🟡 expressiveness** — *(2026-10-13, 0.2.2; see HISTORY)*
   engine, wiring and a builder: the pane's Repeats menu offers "Custom…" (every
   N unit, weekday chips, day N / last day / Nth weekday·working day, year
   month+day, counts-from, weekend/holiday roll, ends never/date/count) with a live
   summary and next-dates preview.
-- `[x]` **RP-3 🟡 fragile recurrence identity** — *(2026-10-13, unreleased)*
+- `[x]` **RP-3 🟡 fragile recurrence identity** — *(2026-10-13, 0.2.2)*
   spawned instances carry `ttask_repeat_of` (a link to their source, kept current
   by the rename rewriter); the duplicate guard matches it, so renaming no longer
   double-spawns. Older instances fall back to name + series.
@@ -291,7 +290,7 @@ its tests are ported.
 Review-bot sweep, README, release scaffolding, and manifest polish are **done**
 (PB-1/PB-3 2026-08-02/08-31, PB-2 2026-08-31 — see HISTORY). What remains:
 
-- `[x]` **PB-2 🔴 `localStorage` namespacing** — *(2026-10-13, unreleased)*
+- `[x]` **PB-2 🔴 `localStorage` namespacing** — *(2026-10-13, 0.2.2)*
   `DeviceStore` over `app.loadLocalStorage`/`saveLocalStorage` for fired
   reminders, snoozes and the quick-create prefs; a one-time hand-off moves the old
   raw keys; `minAppVersion` → 1.8.7; a boundary test forbids raw `localStorage`.
@@ -335,16 +334,24 @@ flowchart LR
 
 | | Check | Pass looks like | Ships |
 | --- | --- | --- | --- |
+| `[ ]` | **Start on Next up** — Today, tap Start on a Next up row (also the last one, beside the `+` button) | The task moves to In progress with a "Started" notice and today's start date; nothing else starts; the button is easy to hit and doesn't crowd the row | 0.2.15 |
+| `[ ]` | **"Hold upstream" goes to the cause** — Dependencies view, tap the badge, then tap the card's title | Badge: the graph moves to the task holding it up, which pulses, and a bar names both with Back (and Next for several causes). Title: opens the card as before | 0.2.15 |
+| `[ ]` | **Go to project / Recenter** — the pill at the top left, the crosshair in the zoom control | The menu lists every lane and scrolls to the one picked, hiding nothing; Recenter returns to the top left at fit width. On a phone the zoom percentage is hidden | 0.2.15 |
+| `[ ]` | **Tall lanes keep their title** — scroll and pan through a long project, at 100% and zoomed | Title, count and `+` stay on screen while any of the lane is, then leave with it; no jitter while panning | 0.2.15 |
+| `[ ]` | **Future row** — a project with several undated Future tasks | They sit side by side on one row; dated or linked ones keep their place | 0.2.15 |
+| `[ ]` | **Today** — open projects, In progress, Due, Next up | Project counts open a panel of those tasks; overdue shows 3 with "Show all" | 0.2.14 |
+| `[ ]` | **Forecast** (was Agenda) | Starts at tomorrow; Overdue / Later / No date are strips that open with Show | 0.2.14 |
+| `[ ]` | **Guided catch-up** — from Today's "Catch up" button | Choices are staged; nothing is written until Apply; Undo steps back | 0.2.14 |
 | `[ ]` | **Due Time input** (DT-2) — create modal and detail pane | Native time picker opens; field appears only once a due date is set; clearing the date hides it | 0.2.2 |
 | `[ ]` | **Version under Settings** in the rail drawer | `v0.2.4 BETA` in faint text below Settings, not clipped | 0.2.4 |
 | `[ ]` | **Selected chips stand out** — detail pane Status and Priority, dark and light | Only the picked chip is coloured; the others are plain grey | 0.2.4 |
 | `[ ]` | **Filter menus** — board Status/Priority/Area/Due dropdowns and the graph's Projects pill | Opens under its button, fully on screen (Projects expands leftward); tap outside or the button again closes it; ticking a box keeps it open; the Due date pickers work inside it | 0.2.4 |
-| `[ ]` | **Graph drag editing** (#12) — desktop: drag a card's `+` onto another card; drag a card onto a card, and onto another lane; hover where an edge meets a card and click the break icon. Phone: tap a card, then drag its `+` / grip, and tap a break icon | Live label says what the drop does; the link/move lands and the notice matches; a loop is refused with a notice; a plain click on `+` still opens the create modal and a plain tap still opens the card | next |
-| `[ ]` | **Detail "Add a dependency" picker** — a task in a project | Grouped: This project, other projects by name, No project, Done; tasks downstream of this one aren't offered | next |
-| `[ ]` | **Right-click "New task before this"** | Opens create; the saved task blocks the clicked one ("after this" still makes a dependent) | next |
-| `[ ]` | **Graph shows inherited Hold/Blocked/Future** — an Active task waiting on a Hold or Blocked one, Dependencies view | Card's top row reads e.g. `ACTIVE  Hold upstream`, tinted the status colour; hover names the task holding it up; clearing the blocker removes it | next |
-| `[ ]` | **Reason on Hold** — set a task to Hold in the detail pane; a Hold task with a reason on the kanban; hover "Hold upstream" on a graph card | The Reason field appears for Hold (not Active); kanban card shows the reason under the title; the graph tooltip reads "waiting on: Name (reason)" | next |
-| `[ ]` | **Right-click "Copy task ID"** — list, kanban, graph card | Copies the 6-hex id (e.g. `fb7ee6`); a notice confirms; pastes into the CLI / a URI | next |
+| `[ ]` | **Graph drag editing** (#12) — desktop: drag a card's `+` onto another card; drag a card onto a card, and onto another lane; hover where an edge meets a card and click the break icon. Phone: tap a card, then drag its `+` / grip, and tap a break icon | Live label says what the drop does; the link/move lands and the notice matches; a loop is refused with a notice; a plain click on `+` still opens the create modal and a plain tap still opens the card | 0.2.10 |
+| `[ ]` | **Detail "Add a dependency" picker** — a task in a project | Grouped: This project, other projects by name, No project, Done; tasks downstream of this one aren't offered | 0.2.10 |
+| `[ ]` | **Right-click "New task before this"** | Opens create; the saved task blocks the clicked one ("after this" still makes a dependent) | 0.2.10 |
+| `[ ]` | **Graph shows inherited Hold/Blocked/Future** — an Active task waiting on a Hold or Blocked one, Dependencies view | Card's top row reads e.g. `ACTIVE  Hold upstream`, tinted the status colour; hover names the task holding it up; clearing the blocker removes it | 0.2.11 |
+| `[ ]` | **Reason on Hold** — set a task to Hold in the detail pane; a Hold task with a reason on the kanban; hover "Hold upstream" on a graph card | The Reason field appears for Hold (not Active); kanban card shows the reason under the title; the graph tooltip reads "waiting on: Name (reason)" | 0.2.11 |
+| `[ ]` | **Right-click "Copy task ID"** — list, kanban, graph card | Copies the 6-hex id (e.g. `fb7ee6`); a notice confirms; pastes into the CLI / a URI | 0.2.11 |
 | `[ ]` | **Mobile golden path** floor check | Create → edit → complete a task at phone width, no clipped controls | — |
 | `[~]` | **Graph: detail drawer** after tapping a node in fullscreen graph | Modal closes, drawer is visible and on top (fix: rAF hand-off + `active: Platform.isMobile`) | 0.1.x |
 | `[~]` | **Graph: double-tap-to-open** | One tap opens (fix: `pointerup` on touch, 8 px drag threshold) | 0.1.x |
@@ -447,7 +454,7 @@ isn't Obsidian itself.
   felt it was *"not that nice… come back and tune later,"* so both were **backed
   out**. Remaining: a header-focus affordance that feels good, plus the
   full-title grow reveal.
-- `[x]` **(12) Drag to edit the graph** — *(2026-11-23, unreleased)* drag a
+- `[x]` **(12) Drag to edit the graph** — *(2026-11-23, 0.2.10)* drag a
   `+` handle onto a card to link (left = this waits on it, right = it waits on
   this; a click still creates a new task); drag a card onto another to insert it
   before that card (spliced out of its old chain, takes over the target's
@@ -473,36 +480,24 @@ isn't Obsidian itself.
   reproduced: `.tt-graph-scroll` has 20px side padding and the headers stick
   inside it, leaving an uncovered strip at the left edge. Fix: make the headers
   (or a backing) reach the container's edge.
-- `[ ]` **Pin a tall lane's title and controls in view** — *(feedback
-  2026-12-08, with screenshot)* in a long project (24 cards) the lane is taller
-  than the viewport, and its rotated title, count and `+` sit at the bottom of
-  the lane bar, so they scroll off screen. Wanted: they stay visible inside
-  their own lane bar while any of the lane is on screen, like Excel's frozen
-  panes, then scroll away with the lane. Likely fix: make the label block
-  `position: sticky` (top or bottom) within its header in
-  `DependencyLaneHeaders.svelte`; the headers already stick horizontally via
-  `stickyOffset`. Check it doesn't collide with the lane-header show-through
-  fix (0.2.12). Navigation batch (step 6).
-- `[ ]` **Recenter button + project jumper** — *(feedback 2026-12-08)* the
-  dependency graph needs a recenter button, and a jumper at the top left above
-  the lane headers that scrolls to a chosen project's lane. **Not a filter:**
-  every lane stays visible. To confirm: what "recenter" returns to (suggested:
-  top left at fit width). The existing percentage button only resets zoom.
-  Build the dropdown on `menuPopover`; check phone width.
-- `[ ]` **Pack undated Future cards onto one row per lane** — *(feedback
-  2026-12-08)* independent cards stair-step diagonally, one per row and column,
-  which wastes lane height. Where there's no date, arrange a lane's Future items
-  side by side on the same row, unless dates give a reason not to. Assumed:
-  applies to cards with no explicit or projected date; cards in a dependency
-  chain keep their chain layout. Consider the same for other undated
-  independent cards.
-- `[ ]` **Click "Hold upstream" to focus the cause** — *(feedback 2026-12-08)*
-  clicking the badge should pan to and highlight the card that's actually
-  holding things up (`ImpedimentState.causes` already names it, skipping
-  intermediate cards). Assumed: same for Blocked / Future upstream; with several
-  causes, offer a pick or cycle through them; a cause hidden by filters or the
-  completed toggle needs a fallback (open its detail). Badge needs its own tap
-  target on touch. Share the pan-to-card code with the project jumper.
+- `[x]` **Pin a tall lane's title and controls in view** — *(2026-12-16,
+  0.2.15)* the header's content is pushed into the visible part of its lane
+  (`laneContentInsets`). Not CSS `sticky`: it ignores the stage's zoom transform.
+- `[x]` **Recenter button + project jumper** — *(2026-12-16, 0.2.15)*
+  "Go to project" pill first in the graph toolbar (every lane stays visible);
+  Recenter in the zoom control returns to the top left at fit width. The
+  percentage button is hidden at phone width, where Recenter covers it.
+- `[x]` **Pack undated Future cards onto one row per lane** — *(2026-12-16,
+  0.2.15)* only tasks in the configured Future status with no dates, no
+  projection and no links. Other undated independent cards still step down by
+  created date; extend it if that reads better. A lane with many Future tasks
+  makes one long row (no wider than the diagonal was); wrapping is the next step
+  if that's awkward.
+- `[x]` **Click "Hold upstream" to focus the cause** — *(2026-12-16, 0.2.15)*
+  same for Blocked / Future upstream. Pans to the cause, pins its chain, and
+  shows a bar with Back, plus Next when there are several; a cause the filters
+  hide opens its details. Mouse and touch only: the badge sits inside the card's
+  button, so it has no keyboard stop of its own.
 - `[ ]` **GP2 residue** ⚖ (minor) — Blocked/Cycle count pills hide at zero; if
   Taylor prefers them always visible it's a two-line revert.
 - `[x]` Timeline blank with a single lane; Gantt pinned name column; graph
@@ -527,9 +522,9 @@ under section F):
 1. `[x]` *(done 2026-12-08, 0.2.12)* **Quick fixes, one patch release:** "Blocked by" on completed dependencies,
    Low priority colour, sidebar-resize zoom, lane-header show-through, stray
    "Status" tooltip, list status indicator, docked New Task buttons.
-2. `[x]` *(done 2026-12-08, unreleased)* **Engine dates everywhere**, with the "At risk" flag. The next step builds on
+2. `[x]` *(done 2026-12-08, 0.2.13)* **Engine dates everywhere**, with the "At risk" flag. The next step builds on
    it.
-3. `[x]` *(done 2026-12-09, unreleased)* **Today / Agenda redesign + guided catch-up** (mock up first). The biggest
+3. `[x]` *(done 2026-12-09, 0.2.14)* **Today / Agenda redesign + guided catch-up** (mock up first). The biggest
    daily pain. *(Mockup drafted 2026-12-08: Today / Agenda / Catch-up
    canvas, https://claude.ai/artifact/8Bdk4GUSPtXAfetMZxaXiq.)*
    **Decided (Taylor, 2026-12-09):**
@@ -552,8 +547,9 @@ under section F):
    write-forward.
 5. **Detail pane rework + Exact / Relative date tabs + structured updates**,
    after 4.
-6. **Navigation batch:** recenter + project jumper, pinned lane titles, click "Hold upstream",
-   packed Future rows, bring TTasks to front, Logbook + Archive. Independent, so
+6. `[~]` **Navigation batch:** the graph half is done *(2026-12-16, 0.2.15:
+   recenter + project jumper, pinned lane titles, click "Hold upstream", packed
+   Future rows)*. Left: bring TTasks to front, Logbook + Archive. Independent, so
    it can slot in anywhere.
 7. **Investigations:** native markdown editor (fix the clipping alone sooner if
    it keeps biting), portable engine + server.
@@ -632,7 +628,7 @@ under section F):
     under it) and flag it, e.g. "At risk: earliest finish Dec 15".
   - Likely fix: one shared "effective due / overdue" helper that all of these
     call.
-- `[x]` **Guided catch-up for slipped tasks** — *(done 2026-12-09, unreleased)*
+- `[x]` **Guided catch-up for slipped tasks** — *(done 2026-12-09, 0.2.14)*
   `CatchUpModal` + `query/catchUpPlan.ts`: slipped, stale In progress (the
   stale-reminder threshold) and finished-but-never-ticked; project by project,
   upstream first; Mark done (`completeAndRecur`), Tomorrow / Next Monday / In 2
@@ -648,7 +644,7 @@ under section F):
   never ticked, no project, stale In progress. Related to the parked Evening
   review modal (section F), which assumes the Capacity planner; this doesn't.
 - `[x]` **Agenda overlaps Today, and Overdue / No date cause overwhelm** —
-  *(done 2026-12-09, unreleased)* the built-in view is **Forecast** (id still
+  *(done 2026-12-09, 0.2.14)* the built-in view is **Forecast** (id still
   `agenda`): Today's bucket becomes an "Open Today" strip, Overdue / Later / No
   date fold into strips with Show, Overdue adds Triage. Custom agenda-rendered
   views keep every bucket open. —
@@ -667,13 +663,9 @@ under section F):
   suggest offering "keep the chain's order" by spacing dates or warning), and
   whether to start from the board's multi-select (`BatchActionBar`) as well.
   Logic in `query/catchUpPlan.ts`; UI in `CatchUp.svelte`.
-- `[ ]` **Start button on Today's Next up rows** — *(Taylor, 2026-12-09:
-  future enhancement)* the mockup had one; today starting a task means the
-  context menu or the detail pane. Wanted: a one-tap Start on each Next up row
-  that sets `statusPolicy.start`, after which the task moves to In progress.
-  `TaskRow` has no trailing-action slot, so either add an optional action prop
-  (like `onRestore` / `onPromote`) or wrap the row in `TaskToday.svelte`. Needs
-  a 44px touch target on phone; check it doesn't crowd the row's badges.
+- `[x]` **Start button on Today's Next up rows** — *(2026-12-16, 0.2.15)* runs
+  the same Start as the context menu, so it also sets today's start date.
+  `TaskRow` takes an optional `onStart`.
 - `[ ]` **Combine Logbook and Archive** — *(feedback 2026-12-08)* they read as
   almost redundant. Today they differ by storage: Logbook is completed tasks
   still in the tasks folder (date buckets); Archive is tasks moved to the
@@ -682,10 +674,10 @@ under section F):
   Note that archived tasks load separately as lightweight summaries (no notes,
   fewer fields), so the combined filters and search have to cope with that.
 - `[x]` **Today view needs a fuller breakdown** — *(done 2026-12-09,
-  unreleased)* new `today` renderer (`TaskToday.svelte`, sections from
+  0.2.14)* new `today` renderer (`TaskToday.svelte`, sections from
   `query/todayPlan.ts`; built-in only, custom views can't pick it). Overdue
   capped at 3 with Show all; summary and Catch up count in-progress work that
-  slipped too. Not done: a Start button on Next up rows (see "Start button on Today's Next up rows").
+  slipped too. Not done: a Start button on Next up rows (added in 0.2.15).
   Known gap: a status like Cancelled isn't complete in the model, so a
   Cancelled task can appear in Next up — part of the task-model session (step
   4). — *(feedback 2026-12-08)*
@@ -748,7 +740,7 @@ under section F):
   worse in dark mode** — *(2026-10-24, 0.2.4)* detail-pane chips now match the
   create modal: only the selected chip carries colour; the rest are neutral.
 - `[x]` **(14b) Detail-pane dependency picker, take two** — *(2026-11-23,
-  unreleased)* it had regressed to plain A–Z: `TaskDetailRelationships` sorted
+  0.2.10)* it had regressed to plain A–Z: `TaskDetailRelationships` sorted
   same-project first, then `WikiLinkField` re-sorted by
   `context.values.parent_task`, which the detail pane never passed. Now its own
   grouped `<select>` (`groupDependencyCandidates`): this project → other

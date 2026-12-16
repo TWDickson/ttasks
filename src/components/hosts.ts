@@ -100,6 +100,8 @@ export interface BoardHost extends GraphHost {
 	confirm(options: ConfirmModalOptions): Promise<boolean>;
 	openGraphFullscreen(props: Omit<GraphExpandProps, 'host'>): void;
 	editSmartList(viewId: string): void;
+	/** The context menu's Start, for Today's Next up rows: same status and start date, same notice. */
+	runQuickAction(action: 'start', path: string): Promise<boolean>;
 	/** Opens guided catch-up; `paths` narrows it to those tasks. */
 	openCatchUp(paths?: string[]): void;
 }

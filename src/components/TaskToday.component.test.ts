@@ -44,7 +44,7 @@ function buildTask(id: string, overrides: Partial<Task> = {}): Task {
 	};
 }
 
-function renderToday(tasks: Task[], extra: { onCatchUp?: (paths?: string[]) => void; onOpen?: (path: string) => void } = {}) {
+function renderToday(tasks: Task[], extra: { onCatchUp?: (paths?: string[]) => void; onOpen?: (path: string) => void; onStart?: (path: string) => void } = {}) {
 	const groups = writable<TaskGroup[]>([{ key: 'all', tasks }]);
 	const activeTaskPath: Writable<string | null> = writable(null);
 	render(TaskToday, {
@@ -58,6 +58,7 @@ function renderToday(tasks: Task[], extra: { onCatchUp?: (paths?: string[]) => v
 			activeTaskPath,
 			onOpen: extra.onOpen ?? vi.fn(),
 			onCatchUp: extra.onCatchUp,
+			onStart: extra.onStart,
 		},
 	});
 }
@@ -80,6 +81,21 @@ describe('TaskToday.svelte', () => {
 		const headings = screen.getAllByRole('heading', { level: 3 }).map((h) => h.textContent?.replace(/\d.*$/, '').trim());
 		expect(headings).toEqual(['Open projects', 'In progress', 'Due', 'Next up']);
 		expect(screen.getByText('Late one')).toBeInTheDocument();
+	});
+
+	it('starts a Next up task from its row, and ignores the second half of a double-click', async () => {
+		const onStart = vi.fn();
+		const onOpen = vi.fn();
+		renderToday([
+			buildTask('a', { name: 'Alpha' }),
+			buildTask('b', { name: 'Beta' }),
+			buildTask('doing', { status: 'In Progress', name: 'Doing it' }),
+		], { onStart, onOpen });
+		expect(screen.getAllByRole('button', { name: /^Start / })).toHaveLength(2);
+		await fireEvent.click(screen.getByRole('button', { name: 'Start “Alpha”' }));
+		await fireEvent.click(screen.getByRole('button', { name: 'Start “Beta”' }));
+		expect(onStart.mock.calls).toEqual([['Tasks/a.md']]);
+		expect(onOpen).not.toHaveBeenCalled();
 	});
 
 	it('caps overdue at three with a Show all toggle', async () => {

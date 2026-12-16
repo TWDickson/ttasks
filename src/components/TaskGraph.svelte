@@ -142,6 +142,7 @@
 			planningTasks={$allTasks}
 			{palette}
 			{impedimentBadges}
+			futureStatus={host.statusPolicy.future}
 			{activeTaskPath}
 			{calendarConfig}
 			diagnosticsEnabled={host.settings.graphDiagnosticsEnabled}

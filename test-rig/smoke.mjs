@@ -35,7 +35,7 @@ const SCENES = [
 	{ name: 'list', url: '/?view=list', popover: '.tt-filter-trigger' },
 	{ name: 'kanban', url: '/?view=kanban' },
 	{ name: 'agenda', url: '/?view=agenda' },
-	{ name: 'graph', url: '/?view=graph', popover: '.tt-graph-project-filter > button' },
+	{ name: 'graph', url: '/?view=graph', popover: ['.tt-graph-project-filter > button', '.tt-graph-lane-jumper > button'] },
 	{ name: 'timeline', url: '/?view=timeline' },
 	{ name: 'logbook', url: '/?view=logbook' },
 	{ name: 'today', url: '/?view=today' },
@@ -186,8 +186,10 @@ async function main() {
 				await page.waitForSelector('body[data-rig-ready="1"]', { timeout: 15000 });
 				if (fatal.length) throw new Error(fatal.join(' | '));
 				if (scene.popover) {
-					const problems = await popoverProblems(page, scene.popover);
-					if (problems.length) throw new Error(`popover: ${problems.join('; ')}`);
+					for (const trigger of [scene.popover].flat()) {
+						const problems = await popoverProblems(page, trigger);
+						if (problems.length) throw new Error(`popover ${trigger}: ${problems.join('; ')}`);
+					}
 				}
 				if (scene.formRoot) {
 					const problems = await formA11yProblems(page, scene.formRoot);

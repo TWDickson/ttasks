@@ -256,6 +256,8 @@ export function describeImpediment(
 /** A render-ready badge for one task. */
 export interface ImpedimentBadge extends ImpedimentLabel {
 	kind: ImpedimentKind;
+	/** The tasks holding this one up (`ImpedimentState.causes`), for "take me to it". */
+	causes: string[];
 	/**
 	 * Inline style carrying the blocking status' configured colour, or `''` when
 	 * that status has none — in which case `.tt-badge-impediment` falls back to a
@@ -286,6 +288,7 @@ export function buildImpedimentBadges(
 		badges.set(path, {
 			...describeImpediment(state, statuses, index),
 			kind: state.kind,
+			causes: state.causes,
 			style: palette.status(statusName).style,
 		});
 	}
