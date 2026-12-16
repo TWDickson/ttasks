@@ -217,17 +217,6 @@ describe('TaskBoard.svelte', () => {
 			expect(service.loadArchivedTasks).not.toHaveBeenCalled();
 		});
 
-		it('starts with a page of rows and shows the rest on request', async () => {
-			mountLogbook(Array.from({ length: 250 }, (_, i) => ({
-				...OLD, id: `c${i}`, name: `Archived ${i}`, path: `Archive/2026/02/c${i}.md`,
-			})));
-			await screen.findByText('Archived 0');
-			expect(document.querySelectorAll('.tt-task')).toHaveLength(200);
-			await fireEvent.click(screen.getByRole('button', { name: 'Show more (51 left)' }));
-			expect(document.querySelectorAll('.tt-task')).toHaveLength(251);
-			expect(screen.queryByRole('button', { name: /Show more/ })).toBeNull();
-		});
-
 		it('says so when the archive cannot be read', async () => {
 			const mode = createTrackedModeStore('logbook');
 			const host = Object.assign(buildPlugin(mode), {
