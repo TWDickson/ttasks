@@ -997,6 +997,22 @@ that N3's façade will later wrap.
   `planner.py` skips: Cancelled isn't a status-policy pointer, so the CLI
   treats it as open, as the board does.
 
+- `[ ]` **New notes get folder-prefixed task links** — *(reported 2026-12-17 on
+  0.2.15; to go in the first scheduling release)* `ttasks:create parent=` wrote
+  the project link as `[[Planner/Tasks/id-slug|Name]]`, and the plugin showed
+  the project as a missing task; `ttasks:lint fix` cleared it.
+  - **Cause of the prefix:** `encode()` in `src/schema/taskCodec.ts` writes the
+    full path. Every creation path shares it (create dialog, duplicate,
+    recurrence, import), and so do `depends_on` and `ttask_repeat_of`. Later
+    edits go through `generateMarkdownLink`, so they follow Obsidian's link
+    format setting. Tests in `TaskWriter.test.ts` and `taskCodec.test.ts`
+    assert the prefixed form.
+  - **Suggested fix:** write the bare `[[id-slug|Name]]` at creation, as
+    `CLI.md` promises and lint expects.
+  - **Not explained:** why it showed as missing. From the code, a correct
+    folder path resolves (`TaskStore.resolveWikiLinkPath`, `resolveTaskRef`).
+    Get the exact link from before the repair, and where "Missing task" showed.
+
 - `[x]` **CLI-8 two write bugs from the field** — *(2026-11-06, 0.2.9 — released
   2026-11-10; the bug was re-reported on 0.2.8 because the fix sat unreleased)*
   - **An apostrophe in a linked name broke the note.** At creation,
