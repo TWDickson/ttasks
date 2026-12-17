@@ -12,7 +12,8 @@ export type FilterOperator =
 export type FilterField =
 	| 'area' | 'status' | 'priority' | 'labels' | 'type'
 	| 'due_date' | 'due_time' | 'start_date' | 'created'
-	| 'is_complete' | 'is_inbox'
+	// `is_closed`: complete or cancelled (computed, not a Task field).
+	| 'is_complete' | 'is_closed' | 'is_inbox'
 	| 'parent_task' | 'depends_on' | 'blocks'
 	| 'assigned_to';
 

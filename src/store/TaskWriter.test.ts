@@ -130,10 +130,10 @@ describe('buildTaskFrontmatter', () => {
 		expect(parseYaml(fm)['cssclasses']).toBe('[ttask]');
 	});
 
-	it('renders parent_task as aliased wikilink using resolveName', () => {
+	it('renders parent_task as a bare aliased wikilink, with no folder to go stale', () => {
 		const resolve = byPath({ 'Planner/Tasks/proj-1': 'My Project' });
 		const fm = buildTaskFrontmatter(makeTask({ parent_task: 'Planner/Tasks/proj-1.md' }), resolve);
-		expect(parseYaml(fm)[fmKey('parent_task')]).toBe("'[[Planner/Tasks/proj-1|My Project]]'");
+		expect(parseYaml(fm)[fmKey('parent_task')]).toBe("'[[proj-1|My Project]]'");
 	});
 
 	it('omits parent_task when null', () => {
@@ -152,7 +152,7 @@ describe('buildTaskFrontmatter', () => {
 			makeTask({ depends_on: ['Planner/Tasks/dep-1.md'] }),
 			resolve,
 		);
-		expect(fm).toContain(`${fmKey('depends_on')}:\n  - '[[Planner/Tasks/dep-1|Dep One]]'`);
+		expect(fm).toContain(`${fmKey('depends_on')}:\n  - '[[dep-1|Dep One]]'`);
 	});
 
 	it('omits labels when empty', () => {
@@ -261,6 +261,15 @@ describe('TaskWriter.update status_changed transitions', () => {
 
 		expect(frontmatter[fmKey('status')]).toBe('In Progress');
 		expect(frontmatter[fmKey('status_changed')]).toBe('2026-05-25');
+	});
+
+	it('stamps the start date when work starts, unless the update sets one (2026-12-17)', async () => {
+		const { writer, file, frontmatter } = makeWriterForUpdateTest({ status: 'Active', status_changed: '2026-05-01' });
+		await writer.update(file.path, { status: 'In Progress' });
+		expect(frontmatter[fmKey('start_date')]).toBe('2026-05-25');
+		await writer.update(file.path, { status: 'Active' });
+		await writer.update(file.path, { status: 'In Progress', start_date: '2026-05-10' });
+		expect(frontmatter[fmKey('start_date')]).toBe('2026-05-10');
 	});
 
 	it('does not modify status_changed when status is unchanged', async () => {

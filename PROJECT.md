@@ -22,12 +22,12 @@ one-liner here. Open items keep their full rationale; closed ones don't.
 
 ---
 
-## Current state (2026-12-16)
+## Current state (2026-12-17)
 
 | | |
 | --- | --- |
-| Version | `0.2.15` published 2026-12-16 (graph navigation, Start on Next up, Bring TTasks to the front, catch-up for several tasks at once, Logbook + Archive as one view); on-device checks in section B. Rows below name the first version carrying each change. Not on the community list — deliberate |
-| Tests | **2286 passing, 179 files** (`npm run check` = lint → build → test; re-run 2026-12-16) |
+| Version | `0.2.15` published 2026-12-16 (graph navigation, Start on Next up, Bring TTasks to the front, catch-up for several tasks at once, Logbook + Archive as one view); on-device checks in section B. On `main`, unreleased (0.2.16): the schedule plans from today, cancelled tasks are closed, starting work stamps its start date. Rows below name the first version carrying each change. Not on the community list — deliberate |
+| Tests | **2318 passing, 180 files** (`npm run check` = lint → build → test; re-run 2026-12-17) |
 | CI | Green on push/PR/dispatch, Node **22 + 24** matrix; rig smoke covers 13 scenes |
 | Release | `npm version patch && git push --follow-tags` |
 | Deploy | `npm run build` copies into the vault; `npm run dev` does not |
@@ -334,6 +334,11 @@ flowchart LR
 
 | | Check | Pass looks like | Ships |
 | --- | --- | --- | --- |
+| `[ ]` | **Dates from today** — a project chain with no dates, in the timeline, graph and list | Nothing unfinished is planned before today; the first open task starts today and the rest follow; parked work (Hold, Blocked, Future) has faint dates and no day in Forecast | 0.2.16 |
+| `[ ]` | **Filtering keeps dates** — Dependencies or Timeline, Show / hide completed, filter by status | Cards come and go; no date changes | 0.2.16 |
+| `[ ]` | **Starting stamps the start date** — tap Start on a task with no start date | Start date is today; pausing and resuming keeps the first date | 0.2.16 |
+| `[ ]` | **Cancelled is closed** — cancel a task that others depend on; Settings → Cancelled status | It leaves the open lists and shows in Logbook; what waited on it is ready | 0.2.16 |
+| `[ ]` | **Catch-up on undated work** — a task with no due date whose plan ran out, pick a date | The date is saved as its start date, and the dialog says so; tasks with a due date get a new due date | 0.2.16 |
 | `[ ]` | **Start on Next up** — Today, tap Start on a Next up row (also the last one, beside the `+` button) | The task moves to In progress with a "Started" notice and today's start date; nothing else starts; the button is easy to hit and doesn't crowd the row | 0.2.15 |
 | `[ ]` | **"Hold upstream" goes to the cause** — Dependencies view, tap the badge, then tap the card's title | Badge: the graph moves to the task holding it up, which pulses, and a bar names both with Back (and Next for several causes). Title: opens the card as before | 0.2.15 |
 | `[ ]` | **Go to project / Recenter** — the pill at the top left, the crosshair in the zoom control | The menu lists every lane and scrolls to the one picked, hiding nothing; Recenter returns to the top left at fit width. On a phone the zoom percentage is hidden | 0.2.15 |
@@ -612,9 +617,11 @@ under section F):
   finish, and an orange "At risk" badge shows in rows, kanban, graph cards
   ("Due X · At risk") and the detail pane's projected schedule; the status-bar
   tooltip counts them. Not done: an explicit `at_risk` field in Share/Sync
-  exports and lint (`scheduled_end` past `due_date` already shows it), and
-  projections still ignore today (an unfinished overdue upstream doesn't push
-  dependents forward). Today now lists overdue (step 3). — *(feedback 2026-12-08:
+  exports and lint (`scheduled_end` past `due_date` already shows it).
+  **Superseded in part 2026-12-17 (0.2.16):** projections now start from today,
+  so they can't pass; status-bar counts, reminders, Today's Due and lint count
+  explicit due dates only (`dueState`), and every view reads the plugin's one
+  cached schedule (see HISTORY). — *(feedback 2026-12-08:
   "Everything should follow the engine practice")*. From reading the code:
   - **Follows it:** view queries (`applyQuery`: filters, sort, group, so Today
     and Agenda) and the CLI `due=` use the explicit due date, else the
@@ -679,9 +686,7 @@ under section F):
   `query/todayPlan.ts`; built-in only, custom views can't pick it). Overdue
   capped at 3 with Show all; summary and Catch up count in-progress work that
   slipped too. Not done: a Start button on Next up rows (added in 0.2.15).
-  Known gap: a status like Cancelled isn't complete in the model, so a
-  Cancelled task can appear in Next up — part of the task-model session (step
-  4). — *(feedback 2026-12-08)*
+  Cancelled tasks no longer reach Next up (0.2.16). — *(feedback 2026-12-08)*
   Taylor finds it "somewhat useless": a short flat list plus projects. Wanted:
   open projects, open tasks, and ones "we can grab off the top". Read as, to
   confirm: a ready-to-pick-up section (not blocked or held, directly or
@@ -704,6 +709,15 @@ under section F):
   with Taylor before any code; settle it before the pane rework fixes a layout
   around today's fields. A change reaches the schema (`TASK_PERSISTENCE`),
   Share/Sync, settings and existing notes, so weigh it against `API_DESIGN.md`.
+  - **Inbox / Active / In Progress overlap** *(Taylor, 2026-12-17: they "kind of
+    overlap and clumsily solve different problems from different sides")*. They
+    answer two questions. Inbox isn't a status: it means "no area yet", so "has
+    this been sorted?". Active and In Progress are statuses: "has it started?".
+    "Active" is the confusing one, since it means *not* started. Starting point
+    for the session: rename Active to something like "To do", and let Inbox
+    mean "not sorted yet", independent of status.
+  - Cancelled got a policy pointer ahead of this session (0.2.16): closed, not
+    complete. See `isClosed`.
 - `[x]` **Stray "Status" tooltip** — *(done 2026-12-08)* cause: Obsidian shows any `aria-label` as a hover tooltip, and the chip group had `aria-label="Status"`. Groups are now named by their visible heading (`aria-labelledby`). — *(feedback screenshot 2026-12-08)* it pops
   up over the status chips and hides the Project heading.
 - `[ ]` **Notes editor: preview + raw box cuts off typing; use one native
@@ -938,7 +952,7 @@ that N3's façade will later wrap.
   `depend … remove` takes the hash of a dependency whose task is gone, so a
   dangling link can be cleared. Choices: `stalled-without-reason` covers the
   blocked status (and, since 2026-11-23, Hold — see Status semantics). "Finished
-  parent" means the completion status; Cancelled isn't a policy pointer.
+  parent" means the completion status (and the cancelled one, since 0.2.16).
   Whether Obsidian unescapes `\n` before the handler sees it is still unknown.
   Either way the result is the same, since an already-unescaped value has no
   `\n` left to convert.
@@ -993,25 +1007,24 @@ that N3's façade will later wrap.
   non-whitespace characters, the default `min-body` is 50, and the scope is
   every open status except blocked/hold/future, with no dependence on list
   order. `thin-status=<a,b>` narrows it (`thin-status=Active` for exact
-  parity). The default may flag In Progress and Cancelled stubs that
-  `planner.py` skips: Cancelled isn't a status-policy pointer, so the CLI
-  treats it as open, as the board does.
+  parity). The default may flag In Progress stubs that
+  `planner.py` skips. Cancelled ones are skipped since 0.2.16.
 
-- `[ ]` **New notes get folder-prefixed task links** — *(reported 2026-12-17 on
-  0.2.15; to go in the first scheduling release)* `ttasks:create parent=` wrote
-  the project link as `[[Planner/Tasks/id-slug|Name]]`, and the plugin showed
-  the project as a missing task; `ttasks:lint fix` cleared it.
-  - **Cause of the prefix:** `encode()` in `src/schema/taskCodec.ts` writes the
-    full path. Every creation path shares it (create dialog, duplicate,
-    recurrence, import), and so do `depends_on` and `ttask_repeat_of`. Later
-    edits go through `generateMarkdownLink`, so they follow Obsidian's link
-    format setting. Tests in `TaskWriter.test.ts` and `taskCodec.test.ts`
-    assert the prefixed form.
-  - **Suggested fix:** write the bare `[[id-slug|Name]]` at creation, as
-    `CLI.md` promises and lint expects.
-  - **Not explained:** why it showed as missing. From the code, a correct
-    folder path resolves (`TaskStore.resolveWikiLinkPath`, `resolveTaskRef`).
-    Get the exact link from before the repair, and where "Missing task" showed.
+- `[x]` **New notes get folder-prefixed task links** — *(reported on 0.2.15;
+  fixed 2026-12-17, 0.2.16)* the creation encoder (`encode()` in
+  `src/schema/taskCodec.ts`) wrote the full path. New notes now carry
+  `[[id-slug|Name]]` for the project, dependencies and the repeat link, from
+  every way of creating a task. Later edits still go through
+  `generateMarkdownLink`, so they follow Obsidian's link format setting.
+  - **Not explained:** why it showed as a missing task. From the code, a correct
+    folder path resolves (`TaskStore.resolveWikiLinkPath`). Needs the exact link
+    from before the repair, and where "Missing task" showed.
+
+- `[ ]` **Scheduling, second release** — *(from the work agent's handoff,
+  2026-12-17; agreed to follow the first)* a check-back date on parked work,
+  `ttasks:apply` (several writes in one call), and dates explained in
+  `ttasks:why`. The rest of the handoff's CLI list comes after; `ttasks:changes`
+  waits for the activity-log design (Structured task updates).
 
 - `[x]` **CLI-8 two write bugs from the field** — *(2026-11-06, 0.2.9 — released
   2026-11-10; the bug was re-reported on 0.2.8 because the fix sat unreleased)*

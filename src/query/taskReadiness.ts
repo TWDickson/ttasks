@@ -1,17 +1,18 @@
 import type { Task } from '../types';
 import { normalizeTaskPath } from '../store/graph/taskGraph';
+import { isClosed } from '../utils/taskClosed';
 
 /**
  * A task is "ready" when it's open and every resolvable dependency it has is
- * complete. An unresolved (dangling) depends_on link doesn't block — mirrors
+ * closed. An unresolved (dangling) depends_on link doesn't block — mirrors
  * the dependency graph's own "Ready now" definition.
  */
 export function isTaskReady(task: Task, tasksByPath: Map<string, Task>): boolean {
-	if (task.is_complete) return false;
+	if (isClosed(task)) return false;
 	return task.depends_on.every((dep) => {
 		const depPath = normalizeTaskPath(dep);
 		const depTask = depPath ? tasksByPath.get(depPath) : null;
-		return !depTask || depTask.is_complete;
+		return !depTask || isClosed(depTask);
 	});
 }
 

@@ -68,13 +68,13 @@ function context(tasks: Task[] = TASKS): CliContext {
 		tasks,
 		views: [TODAY_VIEW],
 		validValues: { statuses: ['Active', 'Future', 'In Progress', 'Hold', 'Blocked', 'Cancelled', 'Done'], priorities: ['High', 'Medium', 'Low', 'None'], areas: ['Work', 'Home'], labels: ['action', 'bug'] },
-		derivedContext: { allTasks: tasks, statuses: { blockStatus: 'Blocked', holdStatus: 'Hold', futureStatus: 'Future' } },
+		derivedContext: { allTasks: tasks, today: TODAY, statuses: { startStatus: 'In Progress', blockStatus: 'Blocked', holdStatus: 'Hold', futureStatus: 'Future' } },
 		schedule: new Map(),
 		today: TODAY,
 		weekStart: 1,
 		now: '2026-11-06T12:00:00.000Z',
 		presets: SHARE_PREAMBLE_PRESETS,
-		statusPolicy: { initial: 'Active', completion: 'Done', start: 'In Progress', block: 'Blocked', hold: 'Hold', future: 'Future' },
+		statusPolicy: { initial: 'Active', completion: 'Done', start: 'In Progress', block: 'Blocked', hold: 'Hold', future: 'Future', cancelled: 'Cancelled' },
 		folderNotes: [],
 		archived: [],
 	};
@@ -103,6 +103,15 @@ describe('ttasks:list', () => {
 		expect(quotes).toMatchObject({ name: 'Get quotes', parent: 'Roof', priority: 'High' });
 		// Notes are off by default in a list — they dominate the size.
 		expect(quotes.notes).toBe('');
+	});
+
+	it('hides cancelled work with completed work, unless its status is asked for', () => {
+		const ctx = context([...TASKS, task({ id: 'eee666', name: 'Dropped', status: 'Cancelled', is_cancelled: true })]);
+		ctx.validValues.statuses = [...ctx.validValues.statuses, 'Cancelled'];
+		expect(refs(run('ttasks:list', {}, ctx))).not.toContain('eee666');
+		expect(refs(run('ttasks:list', { completed: 'only' }, ctx))).toEqual(['ccc444']);
+		expect(refs(run('ttasks:list', { completed: 'include' }, ctx))).toContain('eee666');
+		expect(refs(run('ttasks:list', { status: 'Cancelled' }, ctx))).toEqual(['eee666']);
 	});
 
 	it('sorts by due date', () => {

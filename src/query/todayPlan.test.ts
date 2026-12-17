@@ -51,6 +51,7 @@ function plan(tasks: Task[], schedule = new Map<string, ResolvedTaskDate>(), nex
 		impediments: computeImpediments(tasks, STATUSES),
 		startStatus: 'In Progress',
 		today: TODAY,
+		slipThresholdDays: 7,
 		nextUpLimit,
 	});
 }
@@ -66,14 +67,25 @@ describe('buildTodayPlan — sections', () => {
 		]);
 		expect(names(p.inProgress)).toEqual(['a']);
 		expect(names(p.overdue)).toEqual(['b']);
+		expect(p.overdueCount).toBe(2);
 		expect(p.slippedCount).toBe(2);
 		expect(names(p.dueToday)).toEqual(['c']);
 	});
 
-	it('counts a projected date that has passed as overdue', () => {
-		const schedule = new Map([['Tasks/p.md', { start: day('2026-12-05'), end: day('2026-12-07'), isInferred: true }]]);
+	it('never calls a projection due: ready work belongs to Next up', () => {
+		const schedule = new Map([['Tasks/p.md', { start: day(TODAY), end: day(TODAY), isInferred: true, tentative: false }]]);
 		const p = plan([task('p')], schedule);
-		expect(names(p.overdue)).toEqual(['p']);
+		expect(p.overdue).toEqual([]);
+		expect(p.dueToday).toEqual([]);
+		expect(names(p.nextUp)).toEqual(['p']);
+	});
+
+	it('counts a plan that ran out long enough ago as slipped, not overdue', () => {
+		const slipped = (from: string) => plan([task('p')], new Map([
+			['Tasks/p.md', { start: day(TODAY), end: day(TODAY), isInferred: true, tentative: false, slippedFrom: day(from) }],
+		]));
+		expect(slipped('2026-12-02')).toMatchObject({ overdueCount: 0, slippedCount: 1 });
+		expect(slipped('2026-12-03').slippedCount).toBe(0);
 	});
 
 	it('orders overdue most-late first', () => {
@@ -84,8 +96,11 @@ describe('buildTodayPlan — sections', () => {
 		expect(names(p.overdue)).toEqual(['oldest', 'recent']);
 	});
 
-	it('leaves completed tasks out of every section', () => {
-		const p = plan([task('done', { is_complete: true, status: 'Completed', due_date: TODAY })]);
+	it('leaves closed tasks out of every section', () => {
+		const p = plan([
+			task('done', { is_complete: true, status: 'Completed', due_date: TODAY }),
+			task('dropped', { is_cancelled: true, status: 'Cancelled', due_date: TODAY }),
+		]);
 		expect(p.dueToday).toEqual([]);
 		expect(p.nextUp).toEqual([]);
 	});
@@ -136,6 +151,7 @@ describe('buildTodayPlan — projects', () => {
 		const p = plan([
 			project,
 			task('done', { parent_task: parent, is_complete: true, status: 'Completed' }),
+			task('dropped', { parent_task: parent, is_cancelled: true, status: 'Cancelled' }),
 			task('first', { parent_task: parent, priority: 'High' }),
 			task('second', { parent_task: parent, depends_on: ['Tasks/first.md'] }),
 		]);
@@ -147,7 +163,7 @@ describe('buildTodayPlan — projects', () => {
 	});
 
 	it('flags what needs attention, in a fixed order', () => {
-		const schedule = new Map([['Tasks/risky.md', { start: day('2026-12-10'), end: day('2026-12-15'), isInferred: true, atRiskFinish: day('2026-12-15') }]]);
+		const schedule = new Map([['Tasks/risky.md', { start: day('2026-12-10'), end: day('2026-12-15'), isInferred: true, tentative: false, atRiskFinish: day('2026-12-15') }]]);
 		const p = plan([
 			project,
 			task('late', { parent_task: parent, due_date: '2026-12-01' }),

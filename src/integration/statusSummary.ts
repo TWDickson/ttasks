@@ -1,6 +1,7 @@
 import type { Task } from '../types';
 import { localDateString } from '../utils/dateUtils';
-import { effectiveDueDate, resolveAtRiskFinish, type ResolvedTaskDate } from '../store/taskSchedule';
+import { dueState, resolveAtRiskFinish, type ResolvedTaskDate } from '../store/taskSchedule';
+import { isClosed } from '../utils/taskClosed';
 
 export interface StatusSummary {
 	dueToday: number;
@@ -19,8 +20,7 @@ export interface StatusSummaryOptions {
 	today?: string;
 	blockStatus: string;
 	inProgressStatus: string;
-	/** Dependency-chain schedule: a task with no due date counts by its
-	 *  projected finish, and an unmeetable due date counts as at risk. */
+	/** The schedule, for due dates that can't be met. Projections don't count as due. */
 	schedule?: Map<string, ResolvedTaskDate>;
 }
 
@@ -37,15 +37,13 @@ export function buildStatusSummary(tasks: Task[], options: StatusSummaryOptions)
 	let atRisk = 0;
 
 	for (const task of tasks) {
-		if (task.is_complete) continue;
+		if (isClosed(task)) continue;
 		if (task.status === options.blockStatus) blocked += 1;
 		if (task.status === options.inProgressStatus) inProgress += 1;
 		const resolved = options.schedule?.get(task.path);
-		const due = effectiveDueDate(task, resolved);
-		if (due !== null) {
-			if (due < today) overdue += 1;
-			else if (due === today) dueToday += 1;
-		}
+		const due = dueState(task, today);
+		if (due === 'overdue') overdue += 1;
+		else if (due === 'today') dueToday += 1;
 		if (resolveAtRiskFinish(task, resolved)) atRisk += 1;
 	}
 

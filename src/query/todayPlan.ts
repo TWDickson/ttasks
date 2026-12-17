@@ -10,8 +10,9 @@
  *   what needs attention (overdue, blocked, at risk, on hold, in progress).
  * - **In progress** is every task in the start status. A task listed here is
  *   never repeated under Due.
- * - **Due** goes by the effective due date (explicit, else projected — the
- *   "engine practice"), so a slipped projected date counts as overdue too.
+ * - **Due** is what the engine calls due (`dueState`): due dates you set, never
+ *   projections, which would put most ready work here every day. Ready work is
+ *   Next up's job.
  * - **Next up** is ready work: not started, dependencies done, nothing Blocked /
  *   Hold / Future reaching it, and not scheduled to start later. Tasks with a
  *   date (explicit or projected) rank above undated ones (Taylor, 2026-12-09);
@@ -21,9 +22,10 @@
  */
 import type { Task, TaskPriority } from '../types';
 import { normalizeTaskPath } from '../store/graph/taskGraph';
-import { effectiveDueDate, resolveAtRiskFinish, type ResolvedTaskDate } from '../store/taskSchedule';
+import { dueState, effectiveDueDate, resolveAtRiskFinish, slippedDate, type ResolvedTaskDate } from '../store/taskSchedule';
 import type { ImpedimentKind, ImpedimentState } from './taskImpediment';
 import { isTaskReady } from './taskReadiness';
+import { isClosed } from '../utils/taskClosed';
 
 /** What a project card counts. Display order is this order. */
 export type TodayFlagKind = 'overdue' | 'blocked' | 'at-risk' | 'held' | 'in-progress';
@@ -38,7 +40,7 @@ export interface TodayProject {
 	project: Task;
 	/** Completed child tasks. */
 	done: number;
-	/** All child tasks, open and completed. */
+	/** All child tasks, open and completed. Cancelled ones don't count. */
 	total: number;
 	/** The child task Next up would pick first, or null when none is ready. */
 	next: Task | null;
@@ -51,9 +53,11 @@ export interface TodayPlan {
 	inProgress: Task[];
 	/** Every overdue task not already in progress, most overdue first. The view caps what it shows. */
 	overdue: Task[];
+	/** Overdue tasks including in-progress ones: what the summary counts. */
+	overdueCount: number;
 	/**
-	 * Overdue tasks including in-progress ones: what the summary counts and the
-	 * catch-up button offers. In progress work can slip too.
+	 * Overdue, or past the finish the original plan gave (`slippedDate`): what the
+	 * catch-up button offers.
 	 */
 	slippedCount: number;
 	dueToday: Task[];
@@ -73,6 +77,8 @@ export interface TodayPlanInput {
 	/** `StatusPolicy.start`. */
 	startStatus: string;
 	today: string;
+	/** `settings.reminders.staleThresholdDays`: how late a plan is before it counts as slipped. */
+	slipThresholdDays: number;
 	nextUpLimit?: number;
 }
 
@@ -119,7 +125,7 @@ export function buildTodayPlan(input: TodayPlanInput): TodayPlan {
 	// Open dependents per task, for "how much does finishing this unblock".
 	const openDependents = new Map<string, number>();
 	for (const task of allTasks) {
-		if (task.is_complete) continue;
+		if (isClosed(task)) continue;
 		for (const dep of task.depends_on) {
 			const path = normalizeTaskPath(dep);
 			if (path) openDependents.set(path, (openDependents.get(path) ?? 0) + 1);
@@ -129,25 +135,25 @@ export function buildTodayPlan(input: TodayPlanInput): TodayPlan {
 
 	const isReady = (task: Task): boolean =>
 		task.type === 'task'
-		&& !task.is_complete
+		&& !isClosed(task)
 		&& task.status !== startStatus
 		&& !impediments.has(task.path)
 		&& !(task.start_date && task.start_date > today)
 		&& isTaskReady(task, byPath);
 	const rank = (tasks: Task[]) => [...tasks].sort((a, b) => compareNextUp(a, b, due, unblocks));
 
-	const open = input.tasks.filter((task) => !task.is_complete);
+	const open = input.tasks.filter((task) => !isClosed(task));
 	const openTasks = open.filter((task) => task.type === 'task');
 
 	const inProgress = openTasks.filter((task) => task.status === startStatus);
 	const notStarted = openTasks.filter((task) => task.status !== startStatus);
 	const overdue = notStarted
-		.filter((task) => { const d = due(task); return !!d && d < today; })
-		.sort((a, b) => (due(a) ?? '').localeCompare(due(b) ?? '')
+		.filter((task) => dueState(task, today) === 'overdue')
+		.sort((a, b) => (a.due_date ?? '').localeCompare(b.due_date ?? '')
 			|| PRIORITY_RANK[a.priority] - PRIORITY_RANK[b.priority]
 			|| byName(a, b));
 	const dueToday = notStarted
-		.filter((task) => due(task) === today)
+		.filter((task) => dueState(task, today) === 'today')
 		.sort((a, b) => PRIORITY_RANK[a.priority] - PRIORITY_RANK[b.priority]
 			|| (a.due_time ?? '99:99').localeCompare(b.due_time ?? '99:99')
 			|| byName(a, b));
@@ -170,7 +176,8 @@ export function buildTodayPlan(input: TodayPlanInput): TodayPlan {
 		.filter((task) => task.type === 'project')
 		.map((project) => {
 			const kids = children.get(project.path) ?? [];
-			const openKids = kids.filter((task) => !task.is_complete);
+			const openKids = kids.filter((task) => !isClosed(task));
+			const done = kids.filter((task) => task.is_complete).length;
 			const buckets = new Map<TodayFlagKind, Task[]>();
 			const add = (kind: TodayFlagKind, task: Task) => {
 				const list = buckets.get(kind) ?? [];
@@ -178,8 +185,7 @@ export function buildTodayPlan(input: TodayPlanInput): TodayPlan {
 				buckets.set(kind, list);
 			};
 			for (const task of openKids) {
-				const d = due(task);
-				if (d && d < today) add('overdue', task);
+				if (dueState(task, today) === 'overdue') add('overdue', task);
 				const impeded = impediments.get(task.path);
 				const impededFlag = impeded ? IMPEDIMENT_FLAG[impeded.kind] : null;
 				if (impededFlag) add(impededFlag, task);
@@ -191,8 +197,8 @@ export function buildTodayPlan(input: TodayPlanInput): TodayPlan {
 				.map((kind) => ({ kind, tasks: rank(buckets.get(kind)!) }));
 			return {
 				project,
-				done: kids.length - openKids.length,
-				total: kids.length,
+				done,
+				total: done + openKids.length,
 				next: rank(openKids.filter(isReady))[0] ?? null,
 				flags,
 			};
@@ -209,7 +215,8 @@ export function buildTodayPlan(input: TodayPlanInput): TodayPlan {
 		projects,
 		inProgress: rank(inProgress),
 		overdue,
-		slippedCount: openTasks.filter((task) => { const d = due(task); return !!d && d < today; }).length,
+		overdueCount: openTasks.filter((task) => dueState(task, today) === 'overdue').length,
+		slippedCount: openTasks.filter((task) => slippedDate(task, schedule.get(task.path), today, input.slipThresholdDays) !== null).length,
 		dueToday,
 		nextUp: ready.slice(0, limit),
 		readyCount: ready.length,

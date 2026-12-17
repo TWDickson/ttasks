@@ -88,6 +88,7 @@ export const TASK_JSON_CONTRACT = {
 	// `repeat_of` is a vault path into the series; a pasted copy can't use it.
 	slug: none,
 	is_complete: none,
+	is_cancelled: none,
 	is_inbox: none,
 	repeat_warning: none,
 	repeat_of: none,

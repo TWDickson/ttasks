@@ -8,6 +8,7 @@
 		catchUpDateChoices,
 		chainConflicts,
 		countWrites,
+		dateField,
 		decisionChanges,
 		previewDecisions,
 		type CatchUpDecision,
@@ -76,7 +77,7 @@
 		staged,
 		undecided: new Set(remaining.map((item) => item.task.path)),
 		before: schedule,
-		after: host.taskSchedule(previewDecisions(allTasks, staged, todayIso)),
+		after: host.taskSchedule(previewDecisions(allTasks, staged, todayIso, policy)),
 	});
 
 	interface ProjectRun {
@@ -147,10 +148,22 @@
 		return t('catchUp.row.stale', { days: item.staleDays ?? 0 });
 	}
 
-	function decisionLabel(decision: CatchUpDecision): string {
+	/** "Due", "Not before", or "New date" when a batch writes some of each. */
+	function dateLabel(step: StagedDecision[], date: string): string {
+		const fields = new Set(step.flatMap((entry) => {
+			const item = items.find((candidate) => candidate.task.path === entry.path);
+			return item ? [dateField(item.task, policy)] : [];
+		}));
+		const params = { date: formatHumanDate(date, todayIso) };
+		if (fields.size > 1) return t('catchUp.decision.date', params);
+		return fields.has('start_date') ? t('catchUp.decision.start', params) : t('catchUp.decision.due', params);
+	}
+
+	function decisionLabel(step: StagedDecision[]): string {
+		const { decision } = step[0];
 		switch (decision.kind) {
 			case 'done': return t('catchUp.decision.done');
-			case 'due': return t('catchUp.decision.due', { date: formatHumanDate(decision.date, todayIso) });
+			case 'date': return dateLabel(step, decision.date);
 			case 'clear-date': return t('catchUp.decision.clear');
 			case 'status': return decision.status; // user data: shown as configured
 			case 'skip': return t('catchUp.decision.skip');
@@ -176,6 +189,7 @@
 		if (applying) return;
 		applying = true;
 		const result = await applyCatchUpDecisions(staged, {
+			policy,
 			getTask: (path) => host.taskStore.getByPath(path),
 			complete: (task) => host.taskStore.completeAndRecur(task),
 			update: (path, updates) => host.taskStore.update(path, updates),
@@ -278,14 +292,17 @@
 		<div class="tt-field-group">
 			<span class="tt-label">{t('catchUp.newDate')}</span>
 			<div class="tt-catchup-grid">
-				<button type="button" class="tt-btn" on:click={() => decide({ kind: 'due', date: dates.tomorrow })}>{t('catchUp.tomorrow')}</button>
-				<button type="button" class="tt-btn" on:click={() => decide({ kind: 'due', date: dates.nextMonday })}>{t('catchUp.nextMonday')}</button>
-				<button type="button" class="tt-btn" on:click={() => decide({ kind: 'due', date: dates.inTwoWeeks })}>{t('catchUp.inTwoWeeks')}</button>
+				<button type="button" class="tt-btn" on:click={() => decide({ kind: 'date', date: dates.tomorrow })}>{t('catchUp.tomorrow')}</button>
+				<button type="button" class="tt-btn" on:click={() => decide({ kind: 'date', date: dates.nextMonday })}>{t('catchUp.nextMonday')}</button>
+				<button type="button" class="tt-btn" on:click={() => decide({ kind: 'date', date: dates.inTwoWeeks })}>{t('catchUp.inTwoWeeks')}</button>
 			</div>
 			<div class="tt-catchup-pick">
 				<input type="date" class="tt-catchup-date" bind:value={picked} min={dates.tomorrow} aria-label={t('catchUp.pickDate')} />
-				<button type="button" class="tt-btn" disabled={!picked} on:click={() => decide({ kind: 'due', date: picked })}>{t('catchUp.setDate')}</button>
+				<button type="button" class="tt-btn" disabled={!picked} on:click={() => decide({ kind: 'date', date: picked })}>{t('catchUp.setDate')}</button>
 			</div>
+			{#if offeredFor.some((item) => dateField(item.task, policy) === 'start_date')}
+				<span class="tt-catchup-note">{t('catchUp.startNote')}</span>
+			{/if}
 		</div>
 
 		<div class="tt-field-group">
@@ -339,7 +356,7 @@
 			{:else}
 				<ul>
 					{#each [...steps].reverse() as step, i (steps.length - i)}
-						<li><span class="tt-truncate">{stepLabel(step)}</span><span class="tt-catchup-log-decision">{decisionLabel(step[0].decision)}</span></li>
+						<li><span class="tt-truncate">{stepLabel(step)}</span><span class="tt-catchup-log-decision">{decisionLabel(step)}</span></li>
 					{/each}
 				</ul>
 			{/if}

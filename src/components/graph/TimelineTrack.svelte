@@ -2,6 +2,7 @@
 	// One track of the timeline: a pinned name column beside a canvas of bars.
 	// The Defined track draws dated/inferred windows; the Underdefined track draws
 	// no-estimate tasks parked after the work they follow.
+	import { t } from '../../i18n';
 	import type { Task } from '../../types';
 	import type {
 		HybridTimelineDefinedItem,
@@ -70,8 +71,11 @@
 	}
 
 	function barLabel(item: Item): string {
-		return 'anchorPath' in item
-			? `${item.task.name} — follows ${anchorLabel(item.anchorPath)}`
+		if ('anchorPath' in item) {
+			return item.anchorPath ? `${item.task.name} — follows ${anchorLabel(item.anchorPath)}` : item.task.name;
+		}
+		return item.tentative
+			? t('timeline.tentativeBar', { name: item.task.name, start: formatDateISO(item.start), end: formatDateISO(item.end) })
 			: `${item.task.name} — ${formatDateISO(item.start)} to ${formatDateISO(item.end)}${item.isInferred ? ' (estimated)' : ''}`;
 	}
 
@@ -143,6 +147,8 @@
 					class:is-done={item.task.is_complete}
 					class:is-active={activeTaskPath === item.path}
 					class:is-inferred={'isInferred' in item && item.isInferred}
+					class:is-tentative={item.tentative}
+					title={item.tentative ? t('dates.tentativeTitle') : null}
 					style={barStyle(item)}
 					tabindex="0"
 					aria-label={barLabel(item)}
@@ -155,7 +161,7 @@
 					<!-- A defined bar carries no label: the pinned name column has the
 						title, and a two-day bar could only ever render "Re…". The
 						accessible name lives on aria-label above. -->
-					{#if 'anchorPath' in item}
+					{#if 'anchorPath' in item && item.anchorPath}
 						<span class="tt-hybrid-underdefined-anchor">after {anchorLabel(item.anchorPath)}</span>
 					{/if}
 				</button>
@@ -393,6 +399,12 @@
 	.tt-overview-bar.is-inferred {
 		border-style: dashed;
 		opacity: 0.82;
+	}
+
+	/* Parked work: dates mean "if this were unparked today". */
+	.tt-overview-bar.is-tentative {
+		border-style: dotted;
+		opacity: 0.5;
 	}
 
 	.tt-overview-bar.is-active {

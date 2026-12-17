@@ -52,6 +52,8 @@ export interface GraphHost {
 	notify(message: string): void;
 	/** Status pointers — the graph cards badge an inherited Blocked/Hold/Future. */
 	readonly statusPolicy: StatusPolicy;
+	/** The whole store's schedule. Filter what you show, not what it's worked out from. */
+	taskSchedule(tasks?: Task[]): Map<string, ResolvedTaskDate>;
 }
 
 /** The settings the board reads; written back through `updateSettings`. */
@@ -67,6 +69,8 @@ export type BoardSettings = GraphSettings & Pick<TTasksSettings,
 	| 'areas'
 	| 'labelValues'
 	| 'weekStartsOn'
+	// how late a plan is before Today offers catch-up
+	| 'reminders'
 	// per-view board state
 	| 'showCompletedByViewId'
 	| 'logbookRendererMode'
@@ -126,6 +130,8 @@ export interface DetailHost {
 		| 'getByPath' | 'update' | 'setStatus' | 'completeAndRecur' | 'delete'
 		| 'updateParentTask' | 'addDependency' | 'removeDependency' | 'updateNotes' | 'openFile'>;
 	readonly archiveService: Pick<ArchiveService, 'archiveTask'>;
+	/** The whole store's schedule. */
+	taskSchedule(tasks?: Task[]): Map<string, ResolvedTaskDate>;
 	readonly pomodoroService: Pick<PomodoroService, 'session' | 'start' | 'toggle' | 'skip' | 'stop'>;
 	confirm(options: ConfirmModalOptions): Promise<boolean>;
 	triggerTaskHoverPreview(path: string, event: MouseEvent): void;

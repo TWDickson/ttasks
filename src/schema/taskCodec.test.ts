@@ -20,10 +20,10 @@ function makeTask(overrides: Partial<Task> = {}): Task {
 const ctx: ReadContext = {
 	statuses: ['Active', 'In Progress', 'Done'],
 	initialStatus: 'Active',
-	// Mirrors the store's fallback for an unresolved link: the raw path plus `.md`.
+	// Links are written bare; the store finds the file wherever it is.
 	resolveLink: (raw) => {
 		const m = /\[\[([^\]|]+)/.exec(String(raw ?? ''));
-		return m ? `${m[1]}.md` : null;
+		return m ? `Tasks/${m[1].split('/').pop()}.md` : null;
 	},
 };
 
@@ -37,10 +37,10 @@ describe('serializeNewTaskFrontmatter', () => {
 			parent_task: 'Tasks/aaa111-kostya.md',
 			depends_on: ['Tasks/aaa111-kostya.md', "Tasks/bbb222-o'brien.md"],
 		}), named));
-		expect(fm.ttask_parent_task).toBe("[[Tasks/aaa111-kostya|Check Kostya's 2021 numbers]]");
+		expect(fm.ttask_parent_task).toBe("[[aaa111-kostya|Check Kostya's 2021 numbers]]");
 		expect(fm.ttask_depends_on).toEqual([
-			"[[Tasks/aaa111-kostya|Check Kostya's 2021 numbers]]",
-			"[[Tasks/bbb222-o'brien]]",
+			"[[aaa111-kostya|Check Kostya's 2021 numbers]]",
+			"[[bbb222-o'brien]]",
 		]);
 	});
 

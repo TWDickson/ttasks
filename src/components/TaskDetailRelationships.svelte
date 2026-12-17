@@ -1,4 +1,5 @@
 <script lang="ts">
+	import { isClosed } from '../utils/taskClosed';
 	import type { Task } from '../types';
 	import { detectDependencyCyclePaths } from '../store/graph/taskGraphDates';
 	import { groupDependencyCandidates, type DependencyCandidateGroup } from '../utils/dependencySort';
@@ -80,7 +81,7 @@
 				label: taskRefName(current.ref),
 				depth: current.depth,
 				direction,
-				isBlocked: direction === 'upstream' && !!linked && !linked.is_complete,
+				isBlocked: direction === 'upstream' && !!linked && !isClosed(linked),
 			});
 
 			// A missing ref is a leaf — there's no task to read further links off.
@@ -127,7 +128,7 @@
 	$: dependencyRefs = dependencyEntries.map((entry) => entry.ref);
 	$: dependencyTasks = dependencyRefs.flatMap((ref) => (ref.kind === 'task' ? [ref.task] : []));
 	$: missingDependencies = dependencyRefs.filter((ref) => ref.kind === 'missing');
-	$: openDependencies = dependencyTasks.filter((dep) => !dep.is_complete);
+	$: openDependencies = dependencyTasks.filter((dep) => !isClosed(dep));
 
 	$: cyclePaths = detectDependencyCyclePaths(tasks);
 	$: isInCycle = cyclePaths.has(task.path);
@@ -250,8 +251,8 @@
 								<button
 									class="tt-chip tt-chip-rel"
 									class:tt-chip-warning={ref.kind === 'missing'}
-									class:tt-chip-blocking={ref.kind === 'task' && !ref.task.is_complete}
-									class:tt-chip-done={ref.kind === 'task' && ref.task.is_complete}
+									class:tt-chip-blocking={ref.kind === 'task' && !isClosed(ref.task)}
+									class:tt-chip-done={ref.kind === 'task' && isClosed(ref.task)}
 									on:click={() => openLinkedRef(ref)}
 									on:mouseenter={(event) => showRefHoverPreview(event, ref)}
 								>

@@ -1,5 +1,6 @@
 import type { Task } from '../../types';
 import { isIsoDateString } from '../../utils/dateUtils';
+import { isClosed } from '../../utils/taskClosed';
 import { addDays, formatDateISO, isWeekend, parseIsoDate } from './graphTimeline';
 import { normalizeTaskPath, resolveOwningProjectPath, dedupePaths } from './taskGraph';
 
@@ -37,19 +38,35 @@ export interface CalendarConfig {
 export interface ResolvedTaskDate {
 	start: Date;
 	end: Date;
-	/** True when start was propagated from dependency end dates rather than
-	 *  set explicitly by the user. Used by the timeline to visually distinguish
-	 *  inferred bars from explicitly scheduled ones. */
+	/** True when the start was worked out (from the chain, or from today) rather
+	 *  than set by the user. The timeline draws these bars differently. */
 	isInferred: boolean;
-	/** Set on an incomplete task whose explicit due date the dependency chain
-	 *  can't meet: the earliest the chain lets it finish. `end` carries the same
-	 *  date so dependents are scheduled from the realistic finish, while views
-	 *  keep listing the task under its explicit due date ("At risk"). */
+	/** The task, or something upstream of it, is Blocked, on Hold or Future. The
+	 *  dates then mean "if this were unparked today". */
+	tentative: boolean;
+	/** Set on an unfinished task that can't meet its explicit due date: the
+	 *  earliest it can finish. `end` carries the same date so dependents plan from
+	 *  the realistic finish, while views keep listing the task under its explicit
+	 *  due date ("At risk"). */
 	atRiskFinish?: Date;
+	/** Set on an unfinished task that nothing is holding up and that has no due
+	 *  date, when its original plan has already run out: the finish that plan
+	 *  gave. Projections restart from today, so this is the only trace of the slip. */
+	slippedFrom?: Date;
+}
+
+/** The status names the schedule depends on (`StatusPolicy`). */
+export interface ScheduleStatuses {
+	startStatus: string | null;
+	blockStatus: string | null;
+	holdStatus: string | null;
+	futureStatus: string | null;
 }
 
 export interface ResolveTaskDatesOptions {
-	allTasks?: Task[];
+	/** Local calendar date, YYYY-MM-DD. Unfinished work is never planned before it. */
+	today: string;
+	statuses?: ScheduleStatuses;
 	/** Universal calendar config (holidays + per-area workweek toggle). When
 	 *  omitted, only legacy per-task/project fields drive the calendar. */
 	calendarConfig?: CalendarConfig;
@@ -96,7 +113,7 @@ export function addCalendarDays(date: Date, days: number, calendar: WorkingCalen
 
 export function createWorkingCalendarResolver(
 	tasks: Task[],
-	options?: ResolveTaskDatesOptions,
+	options?: { allTasks?: Task[]; calendarConfig?: CalendarConfig },
 ): (task: Task) => WorkingCalendar {
 	const allTasks = options?.allTasks ?? tasks;
 	const allTaskByPath = new Map(allTasks.map((task) => [task.path, task]));
@@ -152,19 +169,6 @@ export function createWorkingCalendarResolver(
 // Public: resolve task dates via topological propagation
 // ---------------------------------------------------------------------------
 
-/**
- * Resolves start/end dates for all tasks via topological sort over the
- * dependency graph. Propagates resolved end dates forward through
- * arbitrary-depth dependency chains so that a task with no explicit dates
- * can inherit its position from its dependencies.
- *
- * Cycle handling: tasks whose in-degree never reaches zero during Kahn's
- * traversal are in a dependency cycle and are excluded from the result.
- *
- * Inclusion: a task appears in the result if at least one anchor date can
- * be established — either an explicit start_date / due_date, or a start
- * inferred from a resolved upstream dependency.
- */
 interface DependencyGraph {
 	taskByPath: Map<string, Task>;
 	/** Deduped, self-loop-free dependency paths that exist in the task set. */
@@ -186,7 +190,8 @@ function buildDependencyGraph(tasks: Task[]): DependencyGraph {
 		const deps = dedupePaths(
 			(task.depends_on ?? [])
 				.map((p) => normalizeTaskPath(p))
-				.filter((p): p is string => !!p && taskByPath.has(p) && p !== task.path),
+				// A cancelled dependency holds nothing up and adds no time.
+				.filter((p): p is string => !!p && p !== task.path && taskByPath.has(p) && !taskByPath.get(p)!.is_cancelled),
 		);
 		depsOf.set(task.path, deps);
 	}
@@ -235,10 +240,121 @@ export function detectDependencyCyclePaths(tasks: Task[]): Set<string> {
 	return cyclePaths;
 }
 
+const latest = (...dates: Array<Date | null>): Date | null =>
+	dates.reduce<Date | null>((max, date) => (date && (!max || date > max) ? date : max), null);
+
+function onWorkingDay(date: Date, calendar: WorkingCalendar): Date {
+	let cursor = date;
+	while (isNonWorkingDay(cursor, calendar)) cursor = addDays(cursor, 1);
+	return cursor;
+}
+
+/** Working days a task takes: its estimate, or one day so dependents still advance. */
+function durationOf(task: Task): number {
+	return hasEstimate(task) ? Math.max(1, Math.round(task.estimated_days!)) : 1;
+}
+
+function hasEstimate(task: Task): boolean {
+	return !!task.estimated_days && task.estimated_days > 0;
+}
+
+/** Finished work is history: anchored on when it was completed. */
+function resolveCompleted(task: Task, chainStart: Date | null, calendar: WorkingCalendar): ResolvedTaskDate | null {
+	const explicitStart = parseIsoDate(task.start_date);
+	const due = parseIsoDate(task.due_date);
+	const completed = parseIsoDate(task.completed);
+	const start = explicitStart ?? chainStart ?? due ?? completed;
+	if (!start) return null;
+	const end = completed ?? due ?? addCalendarDays(start, durationOf(task) - 1, calendar);
+	return { start, end: end < start ? start : end, isInferred: !explicitStart && !!chainStart, tentative: false };
+}
+
+interface OpenTaskPosition {
+	/** The first working day after every dependency, or null with none. */
+	chainStart: Date | null;
+	hasOpenDependency: boolean;
+	hasOpenDependent: boolean;
+	tentative: boolean;
+	started: boolean;
+	today: Date;
+}
+
+/** Unfinished work is planned from today on. Null = nothing to plan from. */
+function resolveOpen(task: Task, at: OpenTaskPosition, calendar: WorkingCalendar): ResolvedTaskDate | null {
+	const { chainStart, started, today, tentative } = at;
+	const explicitStart = parseIsoDate(task.start_date);
+	const due = parseIsoDate(task.due_date);
+	const days = durationOf(task);
+
+	const inChain = !!chainStart || at.hasOpenDependency || at.hasOpenDependent;
+	const hasFinish = !!due || hasEstimate(task) || inChain;
+	// A start date or a status doesn't say when a project ends.
+	if (!hasFinish && (task.type === 'project' || (!explicitStart && !started))) return null;
+
+	let start: Date;
+	if (started) {
+		const changed = parseIsoDate(task.status_changed);
+		start = [explicitStart, changed].find((date) => date && date <= today) ?? today;
+	} else {
+		start = onWorkingDay(latest(chainStart, explicitStart, today)!, calendar);
+	}
+	const finish = latest(addCalendarDays(start, days - 1, calendar), started ? today : null)!;
+
+	const dueOnly = !!due && !started && !explicitStart && !chainStart;
+	if (dueOnly) {
+		// Only a deadline: draw the work leading up to it, not from today until it.
+		const lead = addCalendarDays(due, -(days - 1), calendar);
+		if (lead > start) start = lead;
+	}
+
+	const resolved: ResolvedTaskDate = {
+		start,
+		end: latest(due, finish)!,
+		isInferred: !started && !dueOnly && start.getTime() !== explicitStart?.getTime(),
+		tentative,
+	};
+
+	if (due && finish > due) {
+		const chainPushed = !started && !!chainStart && chainStart > today;
+		// Past its due date with nothing in the way is overdue, not at risk.
+		if (chainPushed || (hasEstimate(task) && due >= today)) resolved.atRiskFinish = finish;
+	}
+
+	if (!due && !tentative && !at.hasOpenDependency) {
+		const planned = started ? start : latest(chainStart, explicitStart);
+		const plannedEnd = planned && addCalendarDays(onWorkingDay(planned, calendar), days - 1, calendar);
+		if (plannedEnd && plannedEnd < today) resolved.slippedFrom = plannedEnd;
+	}
+	return resolved;
+}
+
+/**
+ * Start and end dates for every task, by topological sort over the dependency
+ * graph. **Pass the whole store**: a task left out takes its place in the chain
+ * with it, so views filter the result, never the input.
+ *
+ * - Completed work sits where it finished.
+ * - Unfinished work is planned from today: a task that hasn't started begins on
+ *   the latest of its chain, its `start_date` ("not before") and today; started
+ *   work keeps its real start and finishes today at the earliest.
+ * - An explicit due date is the finish, unless the work can't be done by then.
+ * - Parked work (Blocked, Hold, Future, or behind any of those) is projected
+ *   the same way and marked `tentative`.
+ * - Cancelled tasks, dependency cycles, and tasks with no date, estimate or
+ *   place in a chain get no entry.
+ *
+ * Dates assume unlimited parallel work: earliest finishes, not a workload plan.
+ */
 export function resolveTaskDates(
 	tasks: Task[],
-	options?: ResolveTaskDatesOptions,
+	options: ResolveTaskDatesOptions,
 ): Map<string, ResolvedTaskDate> {
+	const today = parseIsoDate(options.today);
+	if (!today) throw new Error(`resolveTaskDates: today must be YYYY-MM-DD, got "${options.today}"`);
+	const { startStatus, blockStatus, holdStatus, futureStatus } = options.statuses
+		?? { startStatus: null, blockStatus: null, holdStatus: null, futureStatus: null };
+	const parked = new Set([blockStatus, holdStatus, futureStatus].filter((status): status is string => !!status));
+
 	const resolveCalendar = createWorkingCalendarResolver(tasks, options);
 	const { taskByPath, depsOf, dependentsOf, inDegree } = buildDependencyGraph(tasks);
 
@@ -249,70 +365,33 @@ export function resolveTaskDates(
 
 	const resolved = new Map<string, ResolvedTaskDate>();
 
-	while (queue.length > 0) {
-		const path = queue.shift()!;
+	for (let next = 0; next < queue.length; next++) {
+		const path = queue[next];
 		const task = taskByPath.get(path);
 		if (!task) continue;
-		const calendar = resolveCalendar(task);
-		const deps = depsOf.get(path) ?? [];
-
-		const depEndTimes = deps
-			.map((d) => resolved.get(d)?.end.getTime())
-			.filter((t): t is number => t !== undefined);
-		const latestDepEnd = depEndTimes.length > 0 ? new Date(Math.max(...depEndTimes)) : null;
-
-		const explicitStart = parseIsoDate(task.start_date);
-		const explicitDue   = parseIsoDate(task.due_date);
-		// Completed work is anchored on when it actually finished. This is the key
-		// to propagation: a done task with no explicit start/due still resolves,
-		// so everything downstream of it can inherit a date instead of stalling.
-		const completedDate = task.is_complete ? parseIsoDate(task.completed) : null;
-
-		let start: Date | null = explicitStart;
-		let isInferred = false;
-
-		if (!start && latestDepEnd) {
-			start = addCalendarDays(latestDepEnd, 1, calendar);
-			isInferred = true;
-		}
-		if (!start && explicitDue) {
-			start = new Date(explicitDue.getTime());
-		}
-		if (!start && completedDate) {
-			start = new Date(completedDate.getTime());
-		}
-
-		if (start) {
-			// Completion date is the authoritative end for done work; otherwise an
-			// explicit due date; otherwise the estimated duration, defaulting to a
-			// single day when no estimate is given so every task has a non-zero
-			// footprint and dependents advance by at least one day.
-			const estDays = task.estimated_days;
-			const days = estDays && estDays > 0 ? Math.round(estDays) : 1;
-			let end: Date | null = completedDate ?? explicitDue;
-			if (!end) end = addCalendarDays(start, Math.max(0, days - 1), calendar);
-			if (end.getTime() < start.getTime()) end = new Date(start.getTime());
-
-			// The chain decides the start but the user fixed the due date: when the
-			// work can't fit between them, keep the due date for listing and record
-			// the earliest finish (decided 2026-12-08, "At risk").
-			let atRiskFinish: Date | undefined;
-			if (!completedDate && explicitDue && isInferred) {
-				const chainFinish = addCalendarDays(start, Math.max(0, days - 1), calendar);
-				if (chainFinish.getTime() > explicitDue.getTime()) {
-					atRiskFinish = chainFinish;
-					end = new Date(chainFinish.getTime());
-				}
-			}
-
-			resolved.set(path, atRiskFinish ? { start, end, isInferred, atRiskFinish } : { start, end, isInferred });
-		}
 
 		for (const dependent of dependentsOf.get(path) ?? []) {
 			const newDegree = (inDegree.get(dependent) ?? 1) - 1;
 			inDegree.set(dependent, newDegree);
 			if (newDegree === 0) queue.push(dependent);
 		}
+		if (task.is_cancelled) continue;
+
+		const calendar = resolveCalendar(task);
+		const deps = depsOf.get(path) ?? [];
+		const latestDepEnd = latest(...deps.map((dep) => resolved.get(dep)?.end ?? null));
+		const chainStart = latestDepEnd && addCalendarDays(latestDepEnd, 1, calendar);
+		const entry = task.is_complete
+			? resolveCompleted(task, chainStart, calendar)
+			: resolveOpen(task, {
+				chainStart,
+				hasOpenDependency: deps.some((dep) => !taskByPath.get(dep)!.is_complete),
+				hasOpenDependent: (dependentsOf.get(path) ?? []).some((dep) => !isClosed(taskByPath.get(dep)!)),
+				tentative: parked.has(task.status) || deps.some((dep) => resolved.get(dep)?.tentative),
+				started: !!startStatus && task.status === startStatus,
+				today,
+			}, calendar);
+		if (entry) resolved.set(path, entry);
 	}
 
 	return resolved;

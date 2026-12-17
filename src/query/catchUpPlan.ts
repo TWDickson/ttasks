@@ -3,7 +3,10 @@
  *
  * A walk-through for bulk fixes, one task at a time. Which tasks:
  *
- * - **Slipped** — the effective due date (explicit, else projected) has passed.
+ * - **Slipped** — its due date has passed, or it has none and the finish its
+ *   original plan gave is at least the stale threshold ago. The second applies
+ *   to the first unfinished task of a chain only, and not to parked work
+ *   (`slippedDate`).
  * - **Stale** — in the start status for at least the stale-reminder threshold.
  * - **Finished but never ticked** — every task that depended on it is done.
  *
@@ -24,17 +27,18 @@
  */
 import type { Task } from '../types';
 import { normalizeTaskPath } from '../store/graph/taskGraph';
-import { effectiveDueDate, resolveAtRiskFinish, type ResolvedTaskDate } from '../store/taskSchedule';
+import { effectiveDueDate, resolveAtRiskFinish, slippedDate, type ResolvedTaskDate } from '../store/taskSchedule';
 import { addDaysLocal, daysBetweenLocal, weekdayOfLocal } from '../utils/dateUtils';
+import { isClosed, statusFlags } from '../utils/taskClosed';
 
 export type CatchUpReason = 'slipped' | 'stale' | 'finished';
 
 export interface CatchUpItem {
 	task: Task;
 	reasons: CatchUpReason[];
-	/** Effective due date (explicit or projected). */
+	/** The date it slipped past, else the date it's planned for. */
 	due: string | null;
-	/** True when `due` is projected from the dependency chain, not set. */
+	/** True when `due` was worked out from the schedule, not set. */
 	projected: boolean;
 	/** Open tasks that list this one in `depends_on`. */
 	waitingCount: number;
@@ -48,7 +52,7 @@ export interface CatchUpInput {
 	schedule: Map<string, ResolvedTaskDate>;
 	startStatus: string;
 	today: string;
-	/** `settings.reminders.staleThresholdDays`. */
+	/** `settings.reminders.staleThresholdDays`: for stale work and slipped plans alike. */
 	staleThresholdDays: number;
 	/** Narrow the queue to these tasks (a project card, Forecast's Overdue strip). */
 	paths?: readonly string[];
@@ -77,11 +81,13 @@ export function buildCatchUpQueue(input: CatchUpInput): CatchUpItem[] {
 
 	const items: CatchUpItem[] = [];
 	for (const task of allTasks) {
-		if (task.type !== 'task' || task.is_complete) continue;
+		if (task.type !== 'task' || isClosed(task)) continue;
 		if (only && !only.has(task.path)) continue;
 		const reasons: CatchUpReason[] = [];
-		const due = effectiveDueDate(task, schedule.get(task.path));
-		if (due && due < today) reasons.push('slipped');
+		const resolved = schedule.get(task.path);
+		const slipped = slippedDate(task, resolved, today, staleThresholdDays);
+		const due = slipped ?? effectiveDueDate(task, resolved);
+		if (slipped) reasons.push('slipped');
 
 		let staleDays: number | null = null;
 		if (task.status === startStatus && task.status_changed) {
@@ -93,7 +99,7 @@ export function buildCatchUpQueue(input: CatchUpInput): CatchUpItem[] {
 		}
 
 		const downstream = dependents.get(task.path) ?? [];
-		if (downstream.length > 0 && downstream.every((dep) => dep.is_complete)) reasons.push('finished');
+		if (downstream.length > 0 && downstream.every(isClosed)) reasons.push('finished');
 
 		if (reasons.length === 0) continue;
 		const parentPath = normalizeTaskPath(task.parent_task);
@@ -103,7 +109,7 @@ export function buildCatchUpQueue(input: CatchUpInput): CatchUpItem[] {
 			reasons,
 			due,
 			projected: !!due && !task.due_date,
-			waitingCount: downstream.filter((dep) => !dep.is_complete).length,
+			waitingCount: downstream.filter((dep) => !isClosed(dep)).length,
 			staleDays,
 			project: parent?.type === 'project' ? parent : null,
 		});
@@ -147,7 +153,8 @@ export function buildCatchUpQueue(input: CatchUpInput): CatchUpItem[] {
 
 export type CatchUpDecision =
 	| { kind: 'done' }
-	| { kind: 'due'; date: string }
+	/** A new date. Which field it writes depends on the task: see `dateField`. */
+	| { kind: 'date'; date: string }
 	| { kind: 'clear-date' }
 	| { kind: 'status'; status: string }
 	| { kind: 'skip' };
@@ -155,6 +162,22 @@ export type CatchUpDecision =
 export interface StagedDecision {
 	path: string;
 	decision: CatchUpDecision;
+}
+
+/** The status pointers a decision needs (`StatusPolicy`). */
+export interface DecisionPolicy {
+	readonly start: string;
+	readonly completion: string;
+	readonly cancelled: string | null;
+}
+
+/**
+ * Which field a new date writes. A due date is kept for real deadlines, so work
+ * that has none and hasn't started gets "not before" instead. Started work keeps
+ * its real start, so there the date is when it should be done.
+ */
+export function dateField(task: Task, policy: Pick<DecisionPolicy, 'start'>): 'due_date' | 'start_date' {
+	return task.due_date !== null || task.status === policy.start ? 'due_date' : 'start_date';
 }
 
 /** False when the decision would leave the task as it is (clearing a date it doesn't have, its own status). */
@@ -167,15 +190,15 @@ export function decisionChanges(task: Task, decision: CatchUpDecision): boolean 
 }
 
 /** The tasks as they'd be after Apply, for working out dates before anything is written. */
-export function previewDecisions(allTasks: readonly Task[], staged: readonly StagedDecision[], today: string): Task[] {
+export function previewDecisions(allTasks: readonly Task[], staged: readonly StagedDecision[], today: string, policy: DecisionPolicy): Task[] {
 	const byPath = new Map(staged.map((entry) => [entry.path, entry.decision]));
 	return allTasks.map((task) => {
 		const decision = byPath.get(task.path);
 		switch (decision?.kind) {
 			case 'done': return { ...task, is_complete: true, completed: today };
-			case 'due': return { ...task, due_date: decision.date };
+			case 'date': return { ...task, [dateField(task, policy)]: decision.date };
 			case 'clear-date': return { ...task, due_date: null, due_time: null };
-			case 'status': return { ...task, status: decision.status };
+			case 'status': return { ...task, status: decision.status, status_changed: today, ...statusFlags(decision.status, policy) };
 			default: return task;
 		}
 	});
@@ -201,11 +224,11 @@ export function chainConflicts({ allTasks, staged, undecided, before, after }: C
 	return allTasks.filter((task) => {
 		if (undecided.has(task.path) || decisions.get(task.path) === 'done') return false;
 		if (!resolveAtRiskFinish(task, after.get(task.path))) return false;
-		return decisions.get(task.path) === 'due' || !resolveAtRiskFinish(task, before.get(task.path));
+		return decisions.get(task.path) === 'date' || !resolveAtRiskFinish(task, before.get(task.path));
 	});
 }
 
-/** The quick dates offered for a new due date. */
+/** The quick dates offered for a new date. */
 export interface CatchUpDateChoices {
 	tomorrow: string;
 	/** The coming Monday (a week out when today is Monday). */
@@ -223,6 +246,7 @@ export function catchUpDateChoices(today: string): CatchUpDateChoices {
 }
 
 export interface ApplyDeps {
+	policy: Pick<DecisionPolicy, 'start'>;
 	getTask: (path: string) => Task | undefined;
 	complete: (task: Task) => Promise<unknown>;
 	update: (path: string, updates: Partial<Task>) => Promise<void>;
@@ -249,7 +273,7 @@ export async function applyCatchUpDecisions(staged: readonly StagedDecision[], d
 		try {
 			switch (decision.kind) {
 				case 'done': await deps.complete(task); break;
-				case 'due': await deps.update(path, { due_date: decision.date }); break;
+				case 'date': await deps.update(path, { [dateField(task, deps.policy)]: decision.date }); break;
 				case 'clear-date': await deps.update(path, { due_date: null, due_time: null }); break;
 				case 'status': await deps.setStatus(task, decision.status); break;
 			}

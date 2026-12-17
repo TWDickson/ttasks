@@ -16,6 +16,7 @@ import { TaskWriter } from './TaskWriter';
 import { TaskMigrations, type MigratableField } from './TaskMigrations';
 import { TaskRelationships } from './TaskRelationships';
 import { TaskStoreSyncQueue } from './TaskStoreSyncQueue';
+import { statusFlags } from '../utils/taskClosed';
 
 export class TaskStore {
 	private readonly rawTasks: Writable<Task[]> = writable([]);
@@ -357,7 +358,7 @@ export class TaskStore {
 			path: file.path,
 			blocks: [], // derived by `deriveBlocks` when the task enters the store
 			notes,
-			is_complete: policy.isComplete(stored.status),
+			...statusFlags(stored.status, policy),
 			is_inbox:    stored.area === null,
 		};
 	}

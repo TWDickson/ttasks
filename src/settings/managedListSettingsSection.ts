@@ -276,6 +276,7 @@ async function saveManagedList(params: SaveManagedListParams): Promise<void> {
 	const renameMappings = getRenameMappings(items);
 	const currentCompletionStatus = plugin.settings.completionStatus;
 	const currentFutureStatus = plugin.settings.futureStatus;
+	const currentCancelledStatus = plugin.settings.cancelledStatus;
 	const removedValues = previousValues.filter(
 		(value) => !nextValues.includes(value) && !Object.prototype.hasOwnProperty.call(renameMappings, value)
 	);
@@ -312,6 +313,9 @@ async function saveManagedList(params: SaveManagedListParams): Promise<void> {
 		// Future cascade off, which looks like the feature breaking.
 		if (currentFutureStatus) {
 			plugin.settings.futureStatus = renameMappings[currentFutureStatus] ?? currentFutureStatus;
+		}
+		if (currentCancelledStatus) {
+			plugin.settings.cancelledStatus = renameMappings[currentCancelledStatus] ?? currentCancelledStatus;
 		}
 	}
 	await plugin.saveSettings();

@@ -30,12 +30,13 @@
 import type { Task } from '../types';
 import { PERSISTENCE_ENTRIES, EXTRA_FM_KEYS, fmKey, type FieldKind } from '../schema/taskPersistence';
 import { classifyNote } from '../store/schemaGuard';
-import { effectiveDueDate } from '../store/taskSchedule';
+import { dueState } from '../store/taskSchedule';
 import { isIsoDateString } from '../utils/dateUtils';
 import {
 	FORMAT_FLAG, canonical, guardedAsync, listParam, outputFormat, positiveInt, pretty, stripMd,
 	type CliActions, type CliCommand, type CliContext, type CliNote, type CliParams,
 } from './cliCore';
+import { isClosed } from '../utils/taskClosed';
 
 // ── Escapes ───────────────────────────────────────────────────────────────────
 
@@ -337,7 +338,7 @@ export function lintTasks(ctx: CliContext, options: LintOptions): LintIssue[] {
 		}
 
 		// ── Work checks: open tasks ───────────────────────────────────────────
-		if (!task || task.is_complete) continue;
+		if (!task || isClosed(task)) continue;
 
 		if ((task.status === block || (hold && task.status === hold)) && !task.blocked_reason.trim()) {
 			at('stalled-without-reason', `${task.status} with no reason; say what it is waiting on`,
@@ -350,21 +351,15 @@ export function lintTasks(ctx: CliContext, options: LintOptions): LintIssue[] {
 				: 'the note body is empty; say what done looks like',
 			`ttasks:update id=${task.id} append-notes=<text>`);
 		}
-		const due = effectiveDueDate(task, ctx.schedule.get(task.path));
-		if (due && due < ctx.today) {
+		if (task.due_date && dueState(task, ctx.today) === 'overdue') {
+			const due = task.due_date;
 			const late = daysBetween(due, ctx.today);
 			const ago = `${late} day${late === 1 ? '' : 's'} ago`;
-			if (task.due_date) {
-				at('overdue', `was due ${due}, ${ago}`,
-					`ttasks:complete id=${task.id}, or ttasks:update id=${task.id} due-date=<new date|none>`);
-			} else {
-				// No date of its own: the dependency chain put the finish in the past.
-				at('overdue', `no due date, but its dependencies projected it to finish ${due}, ${ago}`,
-					`ttasks:complete id=${task.id}, or settle its late dependencies, or ttasks:update id=${task.id} due-date=<new date>`);
-			}
+			at('overdue', `was due ${due}, ${ago}`,
+				`ttasks:complete id=${task.id}, or ttasks:update id=${task.id} due-date=<new date|none>`);
 		}
 		const parent = task.parent_task ? targets.resolve(task.parent_task) : null;
-		const parentDone = parent ? (parent.task ? parent.task.is_complete : true) : false;
+		const parentDone = parent ? (parent.task ? isClosed(parent.task) : true) : false;
 		if (parent && parentDone) {
 			at('open-under-finished-parent', `still open, but its project "${parent.name}" is ${parent.task ? parent.task.status : 'archived'}`,
 				`ttasks:complete id=${task.id}, or ttasks:update id=${task.id} parent=none`);

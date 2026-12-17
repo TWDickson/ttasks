@@ -6,6 +6,7 @@
 
 import type { Task } from '../types';
 import { addDaysLocal } from '../utils/dateUtils';
+import { isClosed } from '../utils/taskClosed';
 
 export interface ExportFilterCriteria {
 	/** Areas to include; empty = all areas. */
@@ -66,10 +67,12 @@ export function filterTasksForExport(
 		? addDaysLocal(today, -windowDays)
 		: null;
 	return tasks.filter((task) => {
-		if (!criteria.includeCompleted && task.is_complete) return false;
-		if (cutoff !== null && task.is_complete) {
+		// Cancelled work goes with completed, unless it was asked for by status.
+		if (!criteria.includeCompleted && (task.is_complete || (task.is_cancelled && !criteria.statuses.includes(task.status)))) return false;
+		if (cutoff !== null && isClosed(task)) {
 			// Undated history can't be placed in the window, so it falls outside it.
-			if (task.completed === null || task.completed < cutoff) return false;
+			const closedOn = task.is_complete ? task.completed : task.status_changed;
+			if (closedOn === null || closedOn < cutoff) return false;
 		}
 		if (criteria.areas.length && !(task.area !== null && criteria.areas.includes(task.area))) return false;
 		if (criteria.statuses.length && !criteria.statuses.includes(task.status)) return false;

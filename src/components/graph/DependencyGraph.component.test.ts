@@ -34,7 +34,7 @@ function renderGraph(all: Task[], shown: Task[] = all) {
 			impedimentBadges: buildImpedimentBadges(computeImpediments(all, STATUSES), STATUSES, buildTaskRefIndex(all), palette),
 			futureStatus: 'Future',
 			activeTaskPath: writable(null),
-			calendarConfig: { holidays: [], areaWorkweek: {} },
+			schedule: new Map(),
 			diagnosticsEnabled: false,
 			initialHiddenProjects: [],
 			onHiddenProjectsChange: vi.fn(),

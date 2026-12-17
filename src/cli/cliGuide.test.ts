@@ -29,13 +29,13 @@ function context(tasks: Task[] = TASKS): CliContext {
 		tasks,
 		views: [],
 		validValues: { statuses: ['Active', 'In Progress', 'Hold', 'Blocked', 'Done'], priorities: ['High', 'Medium', 'Low', 'None'], areas: ['Work', 'Home'], labels: ['bug'] },
-		derivedContext: { allTasks: tasks, statuses: { blockStatus: 'Blocked', holdStatus: 'Hold', futureStatus: null }, calendarConfig: { holidays: [], areaWorkweek: { Work: true } } },
+		derivedContext: { allTasks: tasks, today: TODAY, statuses: { startStatus: 'In Progress', blockStatus: 'Blocked', holdStatus: 'Hold', futureStatus: null }, calendarConfig: { holidays: [], areaWorkweek: { Work: true } } },
 		schedule: new Map(),
 		today: TODAY,
 		weekStart: 1,
 		now: '2026-11-06T12:00:00.000Z',
 		presets: [],
-		statusPolicy: { initial: 'Active', completion: 'Done', start: 'In Progress', block: 'Blocked', hold: 'Hold', future: null },
+		statusPolicy: { initial: 'Active', completion: 'Done', start: 'In Progress', block: 'Blocked', hold: 'Hold', future: null, cancelled: 'Cancelled' },
 		folderNotes: [],
 		archived: [],
 	};
@@ -43,8 +43,8 @@ function context(tasks: Task[] = TASKS): CliContext {
 
 const NO_ACTIONS = new Proxy({}, { get: (_target, key) => () => { throw new Error(`guide command called actions.${String(key)}`); } }) as CliActions;
 
-function run(id: string, params: CliParams = {}): string {
-	const out = CLI_COMMANDS.find((command) => command.id === id)!.run(params, context(), NO_ACTIONS);
+function run(id: string, params: CliParams = {}, tasks: Task[] = TASKS): string {
+	const out = CLI_COMMANDS.find((command) => command.id === id)!.run(params, context(tasks), NO_ACTIONS);
 	if (typeof out !== 'string') throw new Error(`${id} is asynchronous`);
 	return out;
 }
@@ -78,6 +78,22 @@ describe('ttasks:next', () => {
 		// Survey is Blocked, Design waits on it, Plant bulbs starts later, Someday is on hold.
 		expect(out.tasks.map((t: { ref: string }) => t.ref)).toEqual(['c00001', 'd00001']);
 		expect(out).toMatchObject({ today: TODAY, ready_total: 2, waiting_to_start: 1 });
+	});
+
+	it('lists the first task of a chain, not the one waiting on it, and says the dates are projected', () => {
+		const old = task({ id: 'a00009', name: 'Old', status: 'Done', is_complete: true, completed: '2026-10-30' });
+		const first = task({ id: 'b00009', name: 'First', estimated_days: 3, depends_on: [old.path] });
+		const second = task({ id: 'c00009', name: 'Second', estimated_days: 1, depends_on: [first.path] });
+		const out = json(run('ttasks:next', {}, [old, first, second]));
+		expect(out.tasks.map((t: { ref: string }) => t.ref)).toEqual(['b00009']);
+		expect(out.tasks[0]).toMatchObject({ scheduled_start: TODAY, scheduled_end: '2026-11-10', projected: true });
+		expect(out.waiting_to_start).toBe(1);
+	});
+
+	it('leaves out cancelled work, and what waited on it is ready', () => {
+		const dropped = task({ id: 'a00009', name: 'Dropped', status: 'Cancelled', is_cancelled: true });
+		const freed = task({ id: 'b00009', name: 'Freed', depends_on: [dropped.path] });
+		expect(json(run('ttasks:next', {}, [dropped, freed])).tasks.map((t: { ref: string }) => t.ref)).toEqual(['b00009']);
 	});
 
 	it('says so when nothing is ready', () => {

@@ -36,9 +36,9 @@ function context(tasks: Task[], folderNotes: CliNote[] = [], archived: CliContex
 	return {
 		tasks, views: [],
 		validValues: { statuses: ['Active', 'Future', 'Blocked', 'Hold', 'Completed'], priorities: ['High', 'Medium', 'Low', 'None'], areas: ['work', 'personal'], labels: ['action'] },
-		derivedContext: { allTasks: tasks, statuses: { blockStatus: 'Blocked', holdStatus: 'Hold', futureStatus: 'Future' } },
+		derivedContext: { allTasks: tasks, today: '2026-11-06', statuses: { startStatus: 'Active', blockStatus: 'Blocked', holdStatus: 'Hold', futureStatus: 'Future' } },
 		schedule: new Map(), today: '2026-11-06', weekStart: 1, now: '2026-11-06T12:00:00.000Z', presets: [],
-		statusPolicy: { initial: 'Active', completion: 'Completed', start: 'Active', block: 'Blocked', hold: 'Hold', future: 'Future' },
+		statusPolicy: { initial: 'Active', completion: 'Completed', start: 'Active', block: 'Blocked', hold: 'Hold', future: 'Future', cancelled: 'Cancelled' },
 		folderNotes, archived,
 	};
 }
@@ -140,6 +140,13 @@ describe('ttasks:lint work', () => {
 			'open-under-finished-parent eee666',
 			'overdue fff666',
 		]);
+	});
+
+	it('leaves cancelled tasks alone, and reads a cancelled project as finished', () => {
+		const dropped = task({ id: 'ppp111', name: 'Dropped', type: 'project', status: 'Cancelled', is_cancelled: true, due_date: '2026-11-01' });
+		const orphan = task({ id: 'eee777', name: 'Orphan', parent_task: dropped.path, notes: 'x'.repeat(50) });
+		expect(found(context([dropped, orphan]), { ...all, checks: ['thin-body', 'overdue', 'open-under-finished-parent'] }))
+			.toEqual(['open-under-finished-parent eee777']);
 	});
 
 	it('says how late an overdue task is, and how to fix it', () => {

@@ -52,6 +52,7 @@
 
 	$: dateBadge = getTaskDateBadge(task, $today);
 	$: inferredDue = schedule ? resolveInferredDueDate(task, schedule.get(task.path)) : null;
+	$: tentative = schedule?.get(task.path)?.tentative ?? false;
 	$: atRiskFinish = schedule ? resolveAtRiskFinish(task, schedule.get(task.path)) : null;
 
 	function handleOpen(): void {
@@ -185,8 +186,8 @@
 			{:else if inferredDue}
 				<span
 					class="tt-badge tt-badge-inferred"
-					class:tt-badge-overdue={inferredDue < $today}
-					title={t('dates.projectedTitle')}
+					class:tt-badge-tentative={tentative}
+					title={tentative ? t('dates.tentativeTitle') : t('dates.projectedTitle')}
 				>~{formatHumanDate(inferredDue, $today)}</span>
 			{/if}
 			{#if atRiskFinish}

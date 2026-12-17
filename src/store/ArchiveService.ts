@@ -131,18 +131,22 @@ export class ArchiveService {
 				return this.app.metadataCache.getFirstLinkpathDest(linkpath, file.path)?.path ?? ensureMdExt(linkpath);
 			},
 		});
+		// As written: a status since removed from settings would otherwise read
+		// as the initial one, and finished work would say "Active".
+		const status = toFrontmatterString(toFrontmatterScalar(fm[fmKey('status')])) || stored.status;
+		const cancelled = policy.cancelled !== null && status === policy.cancelled;
 		return {
 			...stored,
 			name,
-			// As written: a status since removed from settings would otherwise read
-			// as the initial one, and finished work would say "Active".
-			status: toFrontmatterString(toFrontmatterScalar(fm[fmKey('status')])) || stored.status,
+			status,
 			...splitTaskBasename(file.basename),
 			path: file.path,
 			blocks: [],
 			notes: '',
-			// Whatever its status, a task in the archive is finished work.
-			is_complete: true,
+			// Whatever its status, a task in the archive is closed: cancelled, or
+			// else finished work.
+			is_complete: !cancelled,
+			is_cancelled: cancelled,
 			is_inbox: false,
 			archived: true,
 		};

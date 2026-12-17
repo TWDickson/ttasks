@@ -1,6 +1,8 @@
 import type { Task } from '../types';
 import { daysBetweenLocal } from '../utils/dateUtils';
+import { isClosed } from '../utils/taskClosed';
 import { resolveStaleDate } from './statusChanged';
+import { dueState } from './taskSchedule';
 
 export type ReminderRuleId = 'due-today' | 'due-time-passed' | 'overdue' | 'lead-time' | 'stale';
 
@@ -38,13 +40,8 @@ export function evaluateReminders(
 	staleDays: number,
 	startStatus: string,
 	nowTime: string,
-	/** The effective due date (`effectiveDueDate`, store/taskSchedule.ts): the
-	 *  explicit one, else the dependency-chain projection. Defaults to the
-	 *  explicit one. A projected date carries no due time. */
-	dueDate: string | null = task.due_date,
 ): FiredReminder[] {
-	if (task.is_complete) return [];
-	if (dueDate !== task.due_date) task = { ...task, due_date: dueDate, due_time: null };
+	if (isClosed(task)) return [];
 
 	const fired: FiredReminder[] = [];
 
@@ -70,7 +67,7 @@ export function evaluateReminders(
 }
 
 export function checkDueToday(task: Task, today: string): FiredReminder | null {
-	if (task.due_date !== today) return null;
+	if (dueState(task, today) !== 'today') return null;
 	return {
 		ruleId: 'due-today',
 		taskPath: task.path,
@@ -84,7 +81,7 @@ export function checkDueToday(task: Task, today: string): FiredReminder | null {
  * overdue-red at 09:01; overdue styling stays date-based (DT-2).
  */
 export function checkDueTimePassed(task: Task, today: string, nowTime: string): FiredReminder | null {
-	if (task.is_complete || task.due_date !== today || !task.due_time || task.due_time > nowTime) return null;
+	if (dueState(task, today) !== 'today' || !task.due_time || task.due_time > nowTime) return null;
 	return {
 		ruleId: 'due-time-passed',
 		taskPath: task.path,
@@ -94,7 +91,7 @@ export function checkDueTimePassed(task: Task, today: string, nowTime: string): 
 }
 
 export function checkOverdue(task: Task, today: string): FiredReminder | null {
-	if (task.due_date === null || task.due_date >= today || task.is_complete) return null;
+	if (dueState(task, today) !== 'overdue') return null;
 	return {
 		ruleId: 'overdue',
 		taskPath: task.path,
@@ -104,7 +101,7 @@ export function checkOverdue(task: Task, today: string): FiredReminder | null {
 }
 
 export function checkLeadTime(task: Task, today: string, leadDays: number): FiredReminder | null {
-	if (task.due_date === null || task.due_date <= today) return null;
+	if (task.due_date === null || dueState(task, today) !== 'upcoming') return null;
 	const daysUntilDue = daysBetweenLocal(today, task.due_date);
 	if (daysUntilDue > leadDays) return null;
 	return {

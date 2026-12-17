@@ -365,11 +365,10 @@
 	font-style: italic;
 }
 
-/* A projected finish that has already passed: overdue like an explicit date,
-   still dashed so it reads as projected. */
-.tt-badge-inferred.tt-badge-overdue {
-	border-color: color-mix(in srgb, var(--color-red) 55%, var(--background-modifier-border));
-	color: var(--color-red);
+/* Parked work's projection: "if this were unparked today". */
+.tt-badge-inferred.tt-badge-tentative {
+	border-style: dotted;
+	opacity: 0.65;
 }
 
 /* Explicit due date the dependency chain can't meet (decided 2026-12-08). */

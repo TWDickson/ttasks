@@ -1,6 +1,7 @@
 import type { Task } from '../types';
 import { normalizeRefPath } from './taskRef';
 import { normalizeTaskPath } from '../store/graph/taskGraph';
+import { isClosed } from './taskClosed';
 
 /**
  * Comparator for sorting candidate dependency tasks.
@@ -93,7 +94,7 @@ export function groupDependencyCandidates(task: Task, tasks: Task[]): Dependency
 	for (const candidate of tasks) {
 		if (candidate.type !== 'task' || candidate.path === task.path) continue;
 		if (existing.has(candidate.path) || downstream.has(candidate.path)) continue;
-		if (candidate.is_complete) {
+		if (isClosed(candidate)) {
 			done.push(candidate);
 			continue;
 		}

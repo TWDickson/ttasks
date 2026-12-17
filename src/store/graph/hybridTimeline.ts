@@ -2,13 +2,7 @@ import type { Task } from '../../types';
 import { missingTaskLabel } from '../../utils/taskLabel';
 import { DAY_MS, addDays, normalizeTimelineRange, parseIsoDate, startOfToday } from './graphTimeline';
 import { normalizeTaskPath, resolveOwningProjectPath, dedupePaths } from './taskGraph';
-import {
-	createWorkingCalendarResolver,
-	addCalendarDays,
-	type ResolvedTaskDate,
-	type CalendarConfig,
-} from './taskGraphDates';
-import { buildTaskSchedule } from '../taskSchedule';
+import type { ResolvedTaskDate } from './taskGraphDates';
 
 // ---------------------------------------------------------------------------
 // Public types
@@ -23,6 +17,7 @@ export interface HybridTimelineDefinedItem {
 	widthPercent: number;
 	row: number;
 	isInferred: boolean;
+	tentative: boolean;
 	groupKey: string;
 	groupLabel: string;
 }
@@ -30,10 +25,12 @@ export interface HybridTimelineDefinedItem {
 export interface HybridTimelineUnderdefinedItem {
 	path: string;
 	task: Task;
-	anchorPath: string;
+	/** The visible dependency it follows, or null at the head of a chain. */
+	anchorPath: string | null;
 	leftPercent: number;
 	widthPercent: number;
 	row: number;
+	tentative: boolean;
 	groupKey: string;
 	groupLabel: string;
 }
@@ -72,8 +69,8 @@ export type HybridTimelineGrouping = 'none' | 'project' | 'dependency';
 
 export interface BuildHybridTimelineOptions {
 	grouping?: HybridTimelineGrouping;
-	/** Universal calendar config threaded to the working-day date math. */
-	calendarConfig?: CalendarConfig;
+	/** The whole store's schedule; `tasks` may be a filtered view of it. */
+	schedule: ReadonlyMap<string, ResolvedTaskDate>;
 	/** Local-midnight "today" for the fallback range and today-padding; defaults to the wall clock. */
 	today?: Date;
 }
@@ -181,7 +178,7 @@ function createTimelineGroupingResolver(
 
 export function buildHybridTimeline(
 	tasks: Task[],
-	options: BuildHybridTimelineOptions = {},
+	options: BuildHybridTimelineOptions,
 ): HybridTimelineModel {
 	const today = options.today ?? startOfToday();
 	const fallbackStart = addDays(today, -7);
@@ -190,15 +187,17 @@ export function buildHybridTimeline(
 
 	const visibleTasks = tasks.filter((task) => task.type === 'task');
 	const taskByPath   = new Map(visibleTasks.map((task) => [task.path, task]));
-	const calendarConfig = options.calendarConfig;
-	const resolved     = buildTaskSchedule(visibleTasks, { allTasks: tasks, calendarConfig });
-	const resolveCalendar = createWorkingCalendarResolver(visibleTasks, { allTasks: tasks, calendarConfig });
+	const resolved     = options.schedule;
 	const resolveGroup    = createTimelineGroupingResolver(grouping, visibleTasks, tasks);
 
-	const resolvedEntries = [...resolved.entries()]
-		.map(([path, dates]) => ({ path, task: taskByPath.get(path), dates }))
-		.filter((entry): entry is { path: string; task: Task; dates: ResolvedTaskDate } => {
-			if (!entry.task) return false;
+	// Every scheduled task is on one track or the other: Defined when something
+	// says how long it is or when, Underdefined when it only has a place in line.
+	const scheduled = visibleTasks.flatMap((task) => {
+		const dates = resolved.get(task.path);
+		return dates ? [{ path: task.path, task, dates }] : [];
+	});
+	const resolvedEntries = scheduled
+		.filter((entry) => {
 			const hasExplicitDate = !!parseIsoDate(entry.task.start_date) || !!parseIsoDate(entry.task.due_date);
 			const hasEstimate = typeof entry.task.estimated_days === 'number' && entry.task.estimated_days > 0;
 			// A completed task whose only date is `completed` still resolves (its
@@ -210,8 +209,8 @@ export function buildHybridTimeline(
 		})
 		.sort((left, right) => left.dates.start.getTime() - right.dates.start.getTime() || left.task.name.localeCompare(right.task.name));
 
-	const starts = resolvedEntries.map((entry) => entry.dates.start.getTime());
-	const ends   = resolvedEntries.map((entry) => entry.dates.end.getTime());
+	const starts = scheduled.map((entry) => entry.dates.start.getTime());
+	const ends   = scheduled.map((entry) => entry.dates.end.getTime());
 	const baseRangeStart = starts.length > 0 ? new Date(Math.min(...starts)) : fallbackStart;
 	const baseRangeEnd   = ends.length > 0   ? new Date(Math.max(...ends))   : fallbackEnd;
 	// Pad the range so at least 14 days back / 28 days ahead of today are visible
@@ -256,6 +255,7 @@ export function buildHybridTimeline(
 			widthPercent,
 			row: localRow,
 			isInferred: entry.dates.isInferred,
+			tentative: entry.dates.tentative,
 			groupKey: group.key,
 			groupLabel: group.label,
 		};
@@ -275,10 +275,8 @@ export function buildHybridTimeline(
 	const underdefined: HybridTimelineUnderdefinedItem[] = [];
 	const links: HybridTimelineLink[] = [];
 
-	for (const task of visibleTasks) {
+	for (const { task, dates } of scheduled) {
 		if (definedByPath.has(task.path)) continue;
-		if (parseIsoDate(task.start_date) || parseIsoDate(task.due_date)) continue;
-		if (typeof task.estimated_days === 'number' && task.estimated_days > 0) continue;
 
 		const deps = dedupePaths(
 			(task.depends_on ?? [])
@@ -295,9 +293,7 @@ export function buildHybridTimeline(
 			if (depEndMs > anchorEndMs) { anchorEndMs = depEndMs; anchorPath = depPath; }
 		}
 
-		if (!anchorPath || !Number.isFinite(anchorEndMs)) continue;
-		const anchorDate   = addCalendarDays(new Date(anchorEndMs), 1, resolveCalendar(task));
-		const leftDays     = Math.max(0, Math.round((anchorDate.getTime() - rangeStart.getTime()) / DAY_MS));
+		const leftDays     = Math.max(0, Math.round((dates.start.getTime() - rangeStart.getTime()) / DAY_MS));
 		const leftPercent  = Math.min(98, (leftDays / spanDays) * 100);
 		const widthPercent = resolveUnderdefinedWidthPercent(task);
 
@@ -320,6 +316,7 @@ export function buildHybridTimeline(
 			leftPercent,
 			widthPercent,
 			row: localRow,
+			tentative: dates.tentative,
 			groupKey: group.key,
 			groupLabel: group.label,
 		};
@@ -331,14 +328,14 @@ export function buildHybridTimeline(
 		const band = underGroupBands.find((candidate) => candidate.key === item.groupKey);
 		item.row = (band?.startRow ?? 0) + item.row;
 
-		const anchorResolved = definedByPath.get(item.anchorPath);
+		const anchorResolved = item.anchorPath ? definedByPath.get(item.anchorPath) : undefined;
 		if (anchorResolved) {
 			const anchorEndDays    = Math.round((anchorResolved.end.getTime() - rangeStart.getTime()) / DAY_MS) + 1;
 			const anchorEndPercent = Math.min(99, (Math.max(0, anchorEndDays) / spanDays) * 100);
 			const fromPercent      = Math.min(anchorEndPercent, Math.max(0, item.leftPercent - 0.35));
 			links.push({
-				id: `${item.anchorPath}->${item.path}`,
-				fromPath: item.anchorPath,
+				id: `${anchorResolved.path}->${item.path}`,
+				fromPath: anchorResolved.path,
 				toPath: item.path,
 				fromPercent,
 				toPercent: item.leftPercent,

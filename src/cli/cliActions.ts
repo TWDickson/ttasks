@@ -47,6 +47,8 @@ import {
 } from './cliCore';
 import { cliText } from './cliLint';
 import { missingTaskLabel } from '../utils/taskLabel';
+import { isClosed, statusFlags } from '../utils/taskClosed';
+import { computeStartOnStatusChange } from '../store/statusChanged';
 
 // ── Argument parsing ──────────────────────────────────────────────────────────
 
@@ -223,7 +225,7 @@ function openDownstream(ctx: CliContext, task: Task): Task[] {
 			}
 		}
 	}
-	return [...found.values()].filter((other) => !other.is_complete);
+	return [...found.values()].filter((other) => !isClosed(other));
 }
 
 // ── Fields ────────────────────────────────────────────────────────────────────
@@ -382,7 +384,7 @@ function warningsFor(ctx: CliContext, before: Task | null, after: Task): string[
 	if (after.start_date && after.start_date !== before?.start_date && after.start_date < ctx.today) {
 		warnings.push(`start ${after.start_date} is in the past (today is ${ctx.today}).`);
 	}
-	if (after.status !== before?.status && !after.is_complete) {
+	if (after.status !== before?.status && !isClosed(after)) {
 		const { block, hold, future } = ctx.statusPolicy;
 		if ([block, hold, future].includes(after.status)) {
 			const downstream = openDownstream(ctx, after);
@@ -470,6 +472,7 @@ function completion(task: Task, ctx: CliContext): { updates: Partial<Task>; next
 			blocks: [],
 			completed: null,
 			is_complete: false,
+			is_cancelled: false,
 			repeat: decision.nextRule,
 			repeat_of: task.path,
 		}
@@ -640,7 +643,8 @@ function planCreate(params: CliParams, ctx: CliContext): WritePlan {
 		path: PENDING_PATH('new task'),
 		blocks: [],
 		status_changed: ctx.today,
-		is_complete: input.status === ctx.statusPolicy.completion,
+		start_date: computeStartOnStatusChange(undefined, input.status, ctx.statusPolicy.start, input.start_date, ctx.today) ?? input.start_date,
+		...statusFlags(input.status, ctx.statusPolicy),
 		is_inbox: input.area === null,
 	});
 	return {
@@ -691,16 +695,24 @@ function planUpdateOne(params: CliParams, ctx: CliContext, task: Task): WritePla
 		...task,
 		...updates,
 		is_inbox: (updates.area !== undefined ? updates.area : task.area) === null,
-		...(reopening ? { is_complete: false, completed: null } : {}),
+		...(reopening ? { completed: null } : {}),
+		...(updates.status !== undefined ? statusFlags(updates.status, ctx.statusPolicy) : {}),
 		...(parent !== undefined ? { parent_task: parent } : {}),
 		depends_on: wanted,
 		...(notes !== undefined ? { notes } : {}),
 	});
 	validateMerged(ctx, completing ? { ...after, status: ctx.statusPolicy.completion } : after, !!fields.scalars.blocked_reason);
+	// The store stamps these on a status change; the preview shows them too.
+	if (updates.status !== undefined) {
+		const started = updates.start_date === undefined
+			? computeStartOnStatusChange(task.status, updates.status, ctx.statusPolicy.start, task.start_date, ctx.today)
+			: undefined;
+		after = { ...after, status_changed: ctx.today, ...(started ? { start_date: started } : {}) };
+	}
 	let next: Task | null = null;
 	if (completing) {
 		const done = completion(after, ctx);
-		after = { ...after, ...done.updates, is_complete: true };
+		after = { ...after, ...done.updates, is_complete: true, is_cancelled: false };
 		next = done.next;
 	}
 
@@ -758,7 +770,7 @@ function planCompleteOne(ctx: CliContext, task: Task): WritePlan {
 	const done = completion(task, ctx);
 	return {
 		...base,
-		after: { ...task, ...done.updates, is_complete: true },
+		after: { ...task, ...done.updates, is_complete: true, is_cancelled: false },
 		next: done.next,
 		changed: true,
 		apply: async (actions) => {

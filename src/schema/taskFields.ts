@@ -309,6 +309,7 @@ const TASK_FIELD_UI = {
 	slug: null,
 	path: null,
 	is_complete: null,
+	is_cancelled: null,
 	is_inbox: null,
 	repeat_warning: null,
 	// Project scheduling controls, edited in the project's own detail panel.

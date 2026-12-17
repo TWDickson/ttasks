@@ -1,4 +1,5 @@
 ﻿<script lang="ts">
+	import { isClosed } from '../utils/taskClosed';
 	import { Notice } from 'obsidian';
 	import { onDestroy } from 'svelte';
 	import type { Readable, Writable } from 'svelte/store';
@@ -10,7 +11,7 @@
 	import RepeatBuilder from './RepeatBuilder.svelte';
 	import { formatHumanDate, isIsoDateString, localDateString } from '../utils/dateUtils';
 	import { today } from '../utils/todayStore';
-	import { buildTaskSchedule, resolveAtRiskFinish, resolveProjectedSchedule } from '../store/taskSchedule';
+	import { resolveAtRiskFinish, resolveProjectedSchedule } from '../store/taskSchedule';
 	import { splitHolidayCalendar } from '../settings/holidays';
 	import { takesReason } from '../schema/fieldVisibility';
 	import { t } from '../i18n';
@@ -333,6 +334,7 @@
 	}
 
 	$: repeatMenu = repeatMenuOptions(repeat, repeatPresetOptions);
+	$: detailHolidayCalendar = splitHolidayCalendar(host.settings.holidays);
 	$: repeatCalendar = repeatCalendarFromHolidays(detailHolidayCalendar.holidays, detailHolidayCalendar.recurringHolidays);
 	$: repeatPreview = previewOccurrences(repeat, due_date || null, $today, 3, repeatCalendar);
 
@@ -428,16 +430,7 @@
 		blockedReasonFieldProps = detailFieldProps.blockedReasonFieldProps;
 	}
 
-	$: detailHolidayCalendar = splitHolidayCalendar(host.settings.holidays);
-	$: detailResolved = task
-		? buildTaskSchedule($tasks, {
-			calendarConfig: {
-				holidays: detailHolidayCalendar.holidays,
-				recurringHolidays: detailHolidayCalendar.recurringHolidays,
-				areaWorkweek: host.settings.areaWorkweek,
-			},
-		}).get(task.path)
-		: undefined;
+	$: detailResolved = task ? (void $today, host.taskSchedule($tasks)).get(task.path) : undefined;
 	$: projectedSchedule = task ? resolveProjectedSchedule(task, detailResolved) : null;
 	$: atRiskFinish = task ? resolveAtRiskFinish(task, detailResolved) : null;
 
@@ -682,9 +675,9 @@
 
 			{#if projectedSchedule}
 				<span class="tt-label tt-label-projected">Projected</span>
-				<div class="tt-projected-schedule" title="Inferred from dependencies">
+				<div class="tt-projected-schedule" title={t('dates.projectedTitle')}>
 					{formatHumanDate(projectedSchedule.start, $today)} – {formatHumanDate(projectedSchedule.end, $today)}
-					<span class="tt-projected-note">inferred from dependencies</span>
+					<span class="tt-projected-note">{detailResolved?.tentative ? t('detail.projectedTentative') : t('detail.projectedNote')}</span>
 					{#if atRiskFinish}
 						<div class="tt-projected-risk">
 							<span class="tt-badge tt-badge-at-risk">{t('dates.atRisk')}</span>
@@ -851,7 +844,7 @@
 			onMarkComplete={markComplete}
 			onOpenInEditor={openTaskInEditor}
 			onDelete={confirmDelete}
-			onArchive={task.is_complete ? archiveTask : undefined}
+			onArchive={isClosed(task) ? archiveTask : undefined}
 		/>
 
 	</div>

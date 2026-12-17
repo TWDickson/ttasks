@@ -11,8 +11,8 @@
 	import TaskToday from './TaskToday.svelte';
 	import TaskGraph from './TaskGraph.svelte';
 	import { createTaskQuery } from '../query/useTaskQuery';
-	import { buildTaskSchedule, type ResolvedTaskDate } from '../store/taskSchedule';
-	import { splitHolidayCalendar } from '../settings/holidays';
+	import type { ResolvedTaskDate } from '../store/taskSchedule';
+	import { today } from '../utils/todayStore';
 	import { resolveManagedOptions } from '../settings/managedListUtils';
 	import FilterDropdown from './FilterDropdown.svelte';
 	import { canToggleBuiltinCompleted, defaultCompletedVisibility } from './builtinViewCompletionToggle';
@@ -284,15 +284,9 @@ import { localDateString, resolveWeekStart, type WeekStart } from '../utils/date
 	let currentBoardQuery = effectiveQuery(currentView, currentRenderer, showCompleted, currentGroupOverride, currentSortOverride);
 	$: currentBoardQuery = effectiveQuery(currentView, currentRenderer, showCompleted, currentGroupOverride, currentSortOverride);
 
-	// Resolve dependency-chain schedules once for the whole board; passed to list
-	// rows so tasks whose finish is implied by their chain show a projected badge.
-	$: holidayCalendar = splitHolidayCalendar(host.settings.holidays);
-	$: calendarConfig = {
-		holidays: holidayCalendar.holidays,
-		recurringHolidays: holidayCalendar.recurringHolidays,
-		areaWorkweek: host.settings.areaWorkweek,
-	};
-	$: schedule = buildTaskSchedule($tasks, { calendarConfig });
+	// The one schedule (the plugin's, memoized); re-read at midnight, since
+	// unfinished work is projected from today.
+	$: schedule = (void $settingsRevision, void $today, host.taskSchedule($tasks));
 	// `createTaskQuery` needs a store, not a plain reactive value, so its
 	// derived pipeline recomputes whenever the resolved schedule changes —
 	// keeping any due_date-keyed filter/sort/group in sync with the same
@@ -656,6 +650,7 @@ import { localDateString, resolveWeekStart, type WeekStart } from '../utils/date
 						{impediments}
 						{impedimentBadges}
 						startStatus={statusPolicy.start}
+						slipThresholdDays={host.settings.reminders.staleThresholdDays}
 						onStart={(path) => void host.runQuickAction('start', path)}
 						onCatchUp={(paths) => host.openCatchUp(paths)}
 						{palette}

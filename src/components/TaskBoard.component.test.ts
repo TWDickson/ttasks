@@ -76,6 +76,7 @@ function buildPlugin(activeViewMode: ReturnType<typeof createTrackedModeStore>) 
 			kanbanCardFields: ['area', 'labels'],
 			quickActions: { blockStatus: 'Blocked' },
 			fabPosition: 'hidden',
+			reminders: { staleThresholdDays: 7 },
 		},
 		// Mirrors TTasksPlugin.statusPolicy: resolved from this fake's settings.
 		get statusPolicy() { return buildStatusPolicy(this.settings); },
@@ -103,6 +104,7 @@ function buildPlugin(activeViewMode: ReturnType<typeof createTrackedModeStore>) 
 		focusedTaskPath,
 		activeViewMode,
 		saveSettings: vi.fn(async () => {}),
+		taskSchedule: () => new Map(),
 		openPluginSettings: vi.fn(),
 		showTaskContextMenu: vi.fn(),
 		triggerTaskHoverPreview: vi.fn(),

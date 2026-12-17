@@ -7,8 +7,9 @@ import { ChecklistSyncService } from './ChecklistSyncService';
 import { repinToDueDate } from '../repeat/presets';
 import { repeatCalendarFromHolidays } from '../repeat/types';
 import { splitHolidayCalendar } from '../settings/holidays';
-import { localDateString } from '../utils/dateUtils';
-import { computeStatusChanged, computeCompletedOnStatusChange } from './statusChanged';
+import { localDateString, toCalendarDate } from '../utils/dateUtils';
+import { statusFlags } from '../utils/taskClosed';
+import { computeStatusChanged, computeCompletedOnStatusChange, computeStartOnStatusChange } from './statusChanged';
 import { decideCompletion, nextStartFor } from './completeTask';
 import { buildDuplicateInput } from './taskDuplicate';
 import { resetChecklistCompletionInNotes } from './recurrenceNotes';
@@ -101,9 +102,10 @@ export class TaskWriter {
 			}
 		);
 
-		const completionStatus = this.plugin.statusPolicy.completion;
+		const policy = this.plugin.statusPolicy;
 		const full: Task = {
 			...input,
+			start_date: computeStartOnStatusChange(undefined, input.status, policy.start, input.start_date, today) ?? input.start_date,
 			depends_on: sanitizedDependsOn,
 			id: shortId,
 			slug,
@@ -111,7 +113,7 @@ export class TaskWriter {
 			blocks: [],
 			created: today,
 			status_changed: today,
-			is_complete: input.status === completionStatus,
+			...statusFlags(input.status, policy),
 			is_inbox:    input.area === null,
 		};
 
@@ -149,6 +151,7 @@ export class TaskWriter {
 		// can reproduce exactly what was persisted without re-reading the file.
 		let derivedStatusChanged: string | undefined;
 		let derivedCompleted: string | null | undefined;
+		let derivedStart: string | undefined;
 
 		try {
 			await this.app.fileManager.processFrontMatter(file, (fm) => {
@@ -167,6 +170,21 @@ export class TaskWriter {
 				if (changed !== undefined) {
 					writeStoredField(fm, 'status_changed', changed);
 					derivedStatusChanged = changed;
+				}
+
+				// Work that starts gets a start date, however it was started.
+				if (!('start_date' in updates)) {
+					const started = computeStartOnStatusChange(
+						previousStatus,
+						updates.status,
+						this.plugin.statusPolicy.start,
+						toCalendarDate(fm[fmKey('start_date')]),
+						today,
+					);
+					if (started !== undefined) {
+						writeStoredField(fm, 'start_date', started);
+						derivedStart = started;
+					}
 				}
 
 				// Derive the completion date from status transitions unless the
@@ -196,7 +214,7 @@ export class TaskWriter {
 		// 'changed' event (which can be delayed, debounced, or skipped when
 		// processFrontMatter produces no textual change). The event-driven
 		// rescan later reconciles from the file as the source of truth.
-		this.applyOptimisticUpdate(normalizedPath, updates, writtenFields, derivedStatusChanged, derivedCompleted);
+		this.applyOptimisticUpdate(normalizedPath, updates, writtenFields, derivedStatusChanged, derivedCompleted, derivedStart);
 
 		if (currentTask && typeof updates.status === 'string') {
 			const completionStatus = this.plugin.statusPolicy.completion;
@@ -230,6 +248,7 @@ export class TaskWriter {
 		writtenFields: readonly (keyof Task)[],
 		derivedStatusChanged: string | undefined,
 		derivedCompleted: string | null | undefined,
+		derivedStart: string | undefined,
 	): void {
 		this.tasks.update((tasks) => {
 			const idx = tasks.findIndex((task) => task.path === normalizedPath);
@@ -250,8 +269,9 @@ export class TaskWriter {
 			if (derivedStatusChanged !== undefined) next.status_changed = derivedStatusChanged;
 			if (derivedCompleted !== undefined) next.completed = derivedCompleted;
 
-			const completionStatus = this.plugin.statusPolicy.completion;
-			next.is_complete = next.status === completionStatus;
+			if (derivedStart !== undefined) next.start_date = derivedStart;
+
+			Object.assign(next, statusFlags(next.status, this.plugin.statusPolicy));
 			next.is_inbox = next.area === null;
 
 			const copy = tasks.slice();

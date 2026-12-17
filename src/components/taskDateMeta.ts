@@ -1,5 +1,6 @@
 import { daysBetweenLocal, formatHumanDate } from '../utils/dateUtils';
 import type { Task } from '../types';
+import { dueState } from '../store/taskSchedule';
 
 export type TaskDateBadge = {
 	kind: 'completed' | 'due';
@@ -8,11 +9,10 @@ export type TaskDateBadge = {
 	isOverdue: boolean;
 };
 
-type TaskDateMetaInput = Pick<Task, 'completed' | 'due_date' | 'is_complete'>;
+type TaskDateMetaInput = Pick<Task, 'completed' | 'due_date' | 'is_complete' | 'is_cancelled'>;
 
 export function isTaskOverdue(task: TaskDateMetaInput, today: string): boolean {
-	if (task.is_complete || !task.due_date) return false;
-	return task.due_date < today;
+	return dueState(task, today) === 'overdue';
 }
 
 export function getTaskDateBadge(task: TaskDateMetaInput, today: string): TaskDateBadge | null {
@@ -25,12 +25,12 @@ export function getTaskDateBadge(task: TaskDateMetaInput, today: string): TaskDa
 		};
 	}
 
-	if (!task.due_date) return null;
+	if (task.is_cancelled || !task.due_date) return null;
 	return {
 		kind: 'due',
 		label: relativeDueDate(task.due_date, today),
 		title: task.due_date,
-		isOverdue: task.due_date < today,
+		isOverdue: isTaskOverdue(task, today),
 	};
 }
 

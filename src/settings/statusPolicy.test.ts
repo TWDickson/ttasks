@@ -110,6 +110,23 @@ describe('buildStatusPolicy', () => {
 		});
 	});
 
+	describe('cancelled — absence is a value, not a fallback', () => {
+		const statuses = ['Active', 'Dropped', 'Cancelled', 'Done'];
+		const cancelled = (cancelledStatus?: string, list = statuses) =>
+			buildStatusPolicy({ statuses: list, completionStatus: 'Done', cancelledStatus }).cancelled;
+
+		it('defaults to Cancelled, and honours another name', () => {
+			expect(cancelled()).toBe('Cancelled');
+			expect(cancelled('Dropped')).toBe('Dropped');
+		});
+
+		it('is null when set to none, gone from the list, or the completion status', () => {
+			expect(cancelled('')).toBeNull();
+			expect(cancelled('Cancelled', ['Active', 'Done'])).toBeNull();
+			expect(cancelled('Done')).toBeNull();
+		});
+	});
+
 	describe('isComplete / isSystem', () => {
 		it('matches the resolved completion status, not the literal "Completed"', () => {
 			const policy = buildStatusPolicy({ statuses: ['Active', 'Shipped'], completionStatus: 'Shipped' });

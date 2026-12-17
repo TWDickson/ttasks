@@ -1,4 +1,5 @@
 <script lang="ts">
+	import { isClosed } from '../utils/taskClosed';
 	import { today } from '../utils/todayStore';
 	import type { Readable, Writable } from 'svelte/store';
 	import type { Task, TaskStatus } from '../types';
@@ -86,7 +87,8 @@
 	// dependencies not visible on the board still count correctly). Kept
 	// consistent with the Detail panel's "blocked by open" number.
 	function resolveDependencyTask(link: string): { is_complete: boolean } | null {
-		return getTaskByPath(link) ?? null;
+		const dependency = getTaskByPath(link);
+		return dependency ? { is_complete: isClosed(dependency) } : null;
 	}
 
 	function onDragStart(e: DragEvent, path: string) {
@@ -284,8 +286,8 @@
 											{#if inferredDue}
 												<span
 													class="tt-badge tt-badge-inferred"
-													class:tt-badge-overdue={inferredDue < $today}
-													title={t('dates.projectedTitle')}
+													class:tt-badge-tentative={schedule?.get(task.path)?.tentative}
+													title={schedule?.get(task.path)?.tentative ? t('dates.tentativeTitle') : t('dates.projectedTitle')}
 												>~{formatHumanDate(inferredDue, $today)}</span>
 											{/if}
 										{/if}

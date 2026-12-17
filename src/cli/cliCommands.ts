@@ -85,10 +85,15 @@ export function buildListQuery(params: CliParams, ctx: CliContext): QuerySpec {
 	const conditions: Array<FilterCondition | FilterGroup> = view ? [view.query.filter] : [];
 
 	const completed = choice(params, 'completed', COMPLETED_VALUES, view ? 'include' : 'exclude');
-	if (completed !== 'include') conditions.push({ field: 'is_complete', operator: 'is', value: completed === 'only' });
-
-	const statuses = listParam(params, 'status');
-	if (statuses) conditions.push(anyOf('status', canonical(statuses, knownStatuses(ctx), 'status')));
+	const rawStatuses = listParam(params, 'status');
+	const statuses = rawStatuses && canonical(rawStatuses, knownStatuses(ctx), 'status');
+	if (completed === 'only') conditions.push({ field: 'is_complete', operator: 'is', value: true });
+	// Cancelled work is hidden with completed work, unless it was asked for.
+	else if (completed === 'exclude') {
+		const wantsCancelled = !!ctx.statusPolicy.cancelled && !!statuses?.includes(ctx.statusPolicy.cancelled);
+		conditions.push({ field: wantsCancelled ? 'is_complete' : 'is_closed', operator: 'is', value: false });
+	}
+	if (statuses) conditions.push(anyOf('status', statuses));
 	const areas = listParam(params, 'area');
 	if (areas) conditions.push(anyOf('area', canonical(areas, knownAreas(ctx), 'area')));
 	const priorities = listParam(params, 'priority');

@@ -7,6 +7,7 @@ import { readStoredFields } from '../src/schema/taskCodec';
 import { parseWikiLink } from '../src/utils/wikiLink';
 import { ensureMdExt } from '../src/utils/pathUtils';
 import { deriveBlocks } from '../src/store/deriveBlocks';
+import { statusFlags } from '../src/utils/taskClosed';
 
 export interface RawTaskFile {
 	path: string;
@@ -61,7 +62,7 @@ export function mapVaultTasks(payload: VaultPayload): Task[] {
 			path: file.path,
 			blocks: [],
 			notes: file.notes,
-			is_complete: stored.status === completionStatus,
+			...statusFlags(stored.status, { completion: completionStatus, cancelled: (settings.cancelledStatus as string) ?? 'Cancelled' }),
 			is_inbox: stored.area === null,
 		}];
 	}));

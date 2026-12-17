@@ -90,15 +90,15 @@ describe('buildStatusSummary', () => {
 });
 
 describe('buildStatusSummary with the dependency-chain schedule', () => {
-	it('counts a projected date like an explicit one, and counts at-risk tasks', () => {
+	it('counts only explicit due dates as overdue, and counts at-risk tasks', () => {
 		const projected = task({ path: 'Tasks/p.md' });
 		const risky = task({ path: 'Tasks/r.md', due_date: '2026-04-20' });
 		const schedule = new Map([
-			['Tasks/p.md', { start: new Date('2026-04-10T00:00:00'), end: new Date('2026-04-12T00:00:00'), isInferred: true }],
-			['Tasks/r.md', { start: new Date('2026-04-21T00:00:00'), end: new Date('2026-04-22T00:00:00'), isInferred: true, atRiskFinish: new Date('2026-04-22T00:00:00') }],
+			['Tasks/p.md', { start: new Date('2026-04-10T00:00:00'), end: new Date('2026-04-12T00:00:00'), isInferred: true, tentative: false }],
+			['Tasks/r.md', { start: new Date('2026-04-21T00:00:00'), end: new Date('2026-04-22T00:00:00'), isInferred: true, tentative: false, atRiskFinish: new Date('2026-04-22T00:00:00') }],
 		]);
 		const summary = buildStatusSummary([projected, risky], { today: '2026-04-16', blockStatus: 'Blocked', inProgressStatus: 'In Progress', schedule });
-		expect(summary.overdue).toBe(1);
+		expect(summary.overdue).toBe(0);
 		expect(summary.atRisk).toBe(1);
 		expect(summary.tooltip).toContain('At risk: 1');
 	});

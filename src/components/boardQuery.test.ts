@@ -14,7 +14,7 @@ describe('buildBoardQuery', () => {
 		const visibleCompleted = buildBoardQuery(active, active.renderer, true);
 
 		expect(hiddenCompleted.filter.conditions).toEqual([
-			{ field: 'is_complete', operator: 'is', value: false },
+			{ field: 'is_closed', operator: 'is', value: false },
 		]);
 		expect(visibleCompleted.filter.conditions).toEqual([]);
 	});

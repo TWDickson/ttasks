@@ -53,6 +53,7 @@ function renderToday(tasks: Task[], extra: { onCatchUp?: (paths?: string[]) => v
 			allTasks: tasks,
 			schedule: new Map(),
 			impediments: computeImpediments(tasks, { blockStatus: 'Blocked', holdStatus: 'Hold', futureStatus: 'Future' }),
+			slipThresholdDays: 7,
 			startStatus: 'In Progress',
 			palette: buildBadgePalette({}),
 			activeTaskPath,

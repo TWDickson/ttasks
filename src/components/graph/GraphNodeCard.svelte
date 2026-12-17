@@ -16,6 +16,8 @@
 	export let today: string;
 	/** Projected finish from the dependency chain, shown when the task has no date. */
 	export let projectedEnd: string | null;
+	/** The projection assumes parked work is unparked today. */
+	export let tentative = false;
 	/** Earliest finish (formatted) when the chain can't meet the explicit due date. */
 	export let atRiskFinish: string | null = null;
 	export let active = false;
@@ -85,7 +87,10 @@
 				title={atRiskFinish ? t('dates.atRiskTitle', { date: atRiskFinish }) : null}
 			>Due {formatHumanDate(node.task.due_date, today)}{#if atRiskFinish} · {t('dates.atRisk')}{/if}</span>
 		{:else if projectedEnd}
-			<span aria-label="Projected from dependencies">~{projectedEnd}</span>
+			<span
+				class:tt-graph-tentative={tentative}
+				title={tentative ? t('dates.tentativeTitle') : t('dates.projectedTitle')}
+			>~{projectedEnd}</span>
 		{/if}
 	</div>
 </button>
@@ -351,4 +356,10 @@
 		flex-shrink: 0;
 	}
 
+
+	/* Parked work: "if this were unparked today", so quieter than a real projection. */
+	.tt-graph-tentative {
+		font-style: italic;
+		opacity: 0.65;
+	}
 </style>

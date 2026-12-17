@@ -69,7 +69,7 @@ describe('today/forecast builtin views', () => {
 	it('Today renders its own sections over every open task', () => {
 		const today = getRegisteredTaskViews(DEFAULT_SETTINGS).find((v) => v.id === 'today');
 		expect(today?.renderer).toBe('today');
-		expect(today?.query.filter.conditions).toEqual([{ field: 'is_complete', operator: 'is', value: false }]);
+		expect(today?.query.filter.conditions).toEqual([{ field: 'is_closed', operator: 'is', value: false }]);
 	});
 
 	it('the agenda view is named Forecast and keeps its id', () => {
@@ -89,7 +89,7 @@ describe('today/forecast builtin views', () => {
 });
 
 describe('logbook builtin view', () => {
-	it('is registered as a builtin with is_complete:true filter and completed:desc sort', () => {
+	it('is registered as a builtin with every closed task and completed:desc sort', () => {
 		const views = getRegisteredTaskViews(DEFAULT_SETTINGS);
 		const logbook = views.find((v) => v.id === 'logbook');
 
@@ -97,7 +97,7 @@ describe('logbook builtin view', () => {
 		expect(logbook?.source).toBe('builtin');
 		expect(logbook?.renderer).toBe('list');
 		expect(logbook?.query.filter.conditions[0]).toMatchObject({
-			field: 'is_complete',
+			field: 'is_closed',
 			operator: 'is',
 			value: true,
 		});

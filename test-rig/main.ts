@@ -25,6 +25,7 @@ import { combineBoardTasks, createBoardStateService } from '../src/store/BoardSt
 import { getRegisteredTaskViews } from '../src/views/viewRegistry';
 import { buildRigPlugin } from './fixtures';
 import { fetchVaultPayload, mapVaultTasks } from './vaultTasks';
+import { isClosed } from '../src/utils/taskClosed';
 
 const params = new URLSearchParams(window.location.search);
 const theme = params.get('theme') === 'light' ? 'light' : 'dark';
@@ -210,7 +211,7 @@ const detailPane = stage.createDiv({ cls: 'rig-detail tt-detail-view' });
 const railViews = writable(getRegisteredTaskViews(plugin.settings as never));
 const railInboxCount = derived(
 	plugin.taskStore.tasks,
-	(tasks) => tasks.filter((task) => task.is_inbox && !task.is_complete).length,
+	(tasks) => tasks.filter((task) => task.is_inbox && !isClosed(task)).length,
 );
 
 new TaskRail({

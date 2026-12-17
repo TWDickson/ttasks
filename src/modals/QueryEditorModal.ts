@@ -14,6 +14,7 @@ import {
 	selectOptionsForField,
 	valueInputKind,
 } from '../query/queryEditor';
+import { t } from '../i18n';
 
 const MAX_FILTER_NESTING = 3;
 
@@ -22,7 +23,7 @@ const MAX_FILTER_NESTING = 3;
 const FILTER_FIELD_LABELS: Record<FilterField, string> = {
 	area: 'Area', status: 'Status', priority: 'Priority', labels: 'Labels', type: 'Type',
 	due_date: 'Due date', due_time: 'Due time', start_date: 'Start date', created: 'Created',
-	is_complete: 'Is complete', is_inbox: 'Is inbox',
+	is_complete: 'Is complete', is_closed: t('query.field.isClosed'), is_inbox: 'Is inbox',
 	parent_task: 'Parent task', depends_on: 'Depends on', blocks: 'Blocks',
 	assigned_to: 'Assigned to',
 };

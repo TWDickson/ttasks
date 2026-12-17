@@ -47,6 +47,25 @@ export function computeCompletedOnStatusChange(
 }
 
 /**
+ * The `start_date` to write when a task moves into the start status: today,
+ * when it has none or is still set to start later. An earlier date is kept, so
+ * resuming paused work doesn't lose when it began. `undefined` = leave it.
+ *
+ * Callers should only apply the result when the update does not explicitly set
+ * `start_date` — an explicit value always wins.
+ */
+export function computeStartOnStatusChange(
+	previousStatus: string | undefined,
+	nextStatus: string | undefined,
+	startStatus: string,
+	currentStart: string | null,
+	today: string,
+): string | undefined {
+	if (nextStatus !== startStatus || nextStatus === previousStatus) return undefined;
+	return currentStart === null || currentStart > today ? today : undefined;
+}
+
+/**
  * Picks the best available date for the stale-in-progress reminder rule.
  *
  * Prefers `status_changed` (set whenever the status field is written) because

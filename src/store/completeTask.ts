@@ -85,10 +85,12 @@ export function decideCompletion(task: Task, deps: CompleteTaskDeps): CompleteTa
 /**
  * The next instance's start date: the same lead time before its due date as this
  * instance had. A start with no due date moves by the same amount the due date
- * would have (today → next). Null when there's no start date.
+ * would have (today → next). Null when there's no start date, or when this
+ * instance started late: "after it was due" is no lead time to repeat.
  */
 export function nextStartFor(task: Pick<Task, 'start_date' | 'due_date'>, nextDue: string, today: string): string | null {
 	if (!task.start_date) return null;
+	if (task.due_date && task.start_date > task.due_date) return null;
 	if (task.due_date) return addDaysLocal(nextDue, -daysBetweenLocal(task.start_date, task.due_date));
 	return addDaysLocal(task.start_date, daysBetweenLocal(today, nextDue));
 }

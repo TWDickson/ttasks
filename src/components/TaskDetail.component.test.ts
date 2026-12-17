@@ -83,6 +83,7 @@ function renderDetail(options: {
 		confirm: vi.fn(async () => true),
 		renderMarkdown: vi.fn(async () => {}),
 		openFocusUntil: vi.fn(),
+		taskSchedule: () => new Map(),
 	} as any;
 	const store = {
 		update: vi.fn(async () => {}),

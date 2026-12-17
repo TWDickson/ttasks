@@ -20,6 +20,8 @@
 	export let impedimentBadges: Map<string, ImpedimentBadge> | undefined = undefined;
 	/** `StatusPolicy.start`. */
 	export let startStatus: string;
+	/** How many days late a plan is before catch-up offers it. */
+	export let slipThresholdDays: number;
 	/** Resolved area/label/status colours. See utils/badgePalette. */
 	export let palette: BadgePalette;
 	export let activeTaskPath: Writable<string | null>;
@@ -58,6 +60,7 @@
 		impediments,
 		startStatus,
 		today: $today,
+		slipThresholdDays,
 	});
 
 	let showAllOverdue = false;
@@ -102,7 +105,7 @@
 			<span class="tt-today-summary-text">{t('today.summary', {
 				inProgress: plan.inProgress.length,
 				due: plan.dueToday.length,
-				overdue: plan.slippedCount,
+				overdue: plan.overdueCount,
 			})}</span>
 			{#if onCatchUp && plan.slippedCount > 0}
 				<button type="button" class="tt-btn tt-btn-primary tt-btn-sm" on:click={() => onCatchUp?.()}>

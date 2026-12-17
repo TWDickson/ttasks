@@ -21,6 +21,7 @@ describe('buildRestoreInput', () => {
 		expect(buildRestoreInput()).toEqual({
 			status: 'Active',
 			is_complete: false,
+			is_cancelled: false,
 			completed: null,
 			blocked_reason: '',
 		});

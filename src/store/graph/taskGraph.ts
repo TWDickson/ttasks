@@ -4,8 +4,8 @@ import { missingTaskLabel } from '../../utils/taskLabel';
 import { parseWikiLink } from '../../utils/wikiLink';
 import { optimizeLaneBandOrder } from './graphCrossingOptimizer';
 import { parseIsoDate } from '../../utils/dateUtils';
-import { buildTaskSchedule } from '../taskSchedule';
-import type { CalendarConfig } from './taskGraphDates';
+import type { ResolvedTaskDate } from './taskGraphDates';
+import { isClosed } from '../../utils/taskClosed';
 
 export interface TaskGraphNode {
 	path: string;
@@ -78,8 +78,8 @@ export interface BuildTaskGraphOptions {
 	paddingLeft?: number;
 	/** Fixed pixel gap inserted between swim lanes (decoupled from the row grid). */
 	laneGap?: number;
-	/** Universal calendar config threaded to the working-day date math. */
-	calendarConfig?: CalendarConfig;
+	/** The whole store's schedule: orders undated work by its projected start. */
+	schedule?: ReadonlyMap<string, ResolvedTaskDate>;
 	/**
 	 * The vault's Future status (`StatusPolicy.future`). Its undated, unlinked
 	 * tasks share one row per lane. Absent or null packs nothing.
@@ -292,7 +292,7 @@ function packLaneNodeRows(
  * (a fixpoint, so dependency cycles terminate).
  */
 export function findSettledPaths(tasks: Task[], edges: TaskGraphEdge[]): Set<string> {
-	const settled = new Set(tasks.filter((task) => task.is_complete).map((task) => task.path));
+	const settled = new Set(tasks.filter(isClosed).map((task) => task.path));
 	const dependents = new Map<string, string[]>();
 	for (const edge of edges) {
 		if (edge.isParentEdge) continue;
@@ -357,10 +357,7 @@ export function buildTaskGraph(tasks: Task[], options: BuildTaskGraphOptions): T
 
 	const allTaskByPath = new Map(allTasks.map((task) => [task.path, task]));
 	const taskByPath = new Map(visibleTasks.map((task) => [task.path, task]));
-	const resolvedTemporalDates = buildTaskSchedule(visibleTasks.filter((task) => task.type === 'task'), {
-		allTasks,
-		calendarConfig: options.calendarConfig,
-	});
+	const resolvedTemporalDates: ReadonlyMap<string, ResolvedTaskDate> = options.schedule ?? new Map();
 	const getTemporalKeyForTask = (task: Task): number => {
 		const resolved = resolvedTemporalDates.get(task.path);
 		if (resolved) return resolved.start.getTime();
@@ -392,7 +389,7 @@ export function buildTaskGraph(tasks: Task[], options: BuildTaskGraphOptions): T
 				isCycle: false,
 				isBlockedChain: false,
 				isParentEdge: false,
-				isSourceComplete: taskByPath.get(dependencyPath)?.is_complete ?? false,
+				isSourceComplete: isClosed(taskByPath.get(dependencyPath)!),
 			});
 		}
 
@@ -547,7 +544,7 @@ export function buildTaskGraph(tasks: Task[], options: BuildTaskGraphOptions): T
 		if (edge.isParentEdge) continue;
 		const dependencyTask = taskByPath.get(edge.from);
 		if (!dependencyTask) continue;
-		if (dependencyTask.is_complete) continue;
+		if (isClosed(dependencyTask)) continue;
 		edge.isBlockedChain = true;
 		blockedPaths.add(edge.from);
 		blockedPaths.add(edge.to);

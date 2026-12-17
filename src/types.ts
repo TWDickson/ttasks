@@ -71,7 +71,9 @@ export interface Task {
 
 	// Derived flags — computed at load time, not stored in frontmatter
 	is_complete: boolean;
+	// True in the configured Cancelled status. Absent reads as false; see `isClosed`.
+	is_cancelled?: boolean;
 	is_inbox: boolean;  // true when area is null (task hasn't been classified into a line of work)
 }
 
-export type TaskCreateInput = Omit<Task, 'id' | 'slug' | 'path' | 'blocks' | 'is_complete' | 'is_inbox' | 'status_changed'>;
+export type TaskCreateInput = Omit<Task, 'id' | 'slug' | 'path' | 'blocks' | 'is_complete' | 'is_cancelled' | 'is_inbox' | 'status_changed'>;

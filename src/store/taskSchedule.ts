@@ -1,45 +1,47 @@
 /**
- * Presentation-facing wrapper over the dependency-graph date resolver.
+ * The schedule every surface reads: dates worked out once from the whole store
+ * (`resolveTaskDates`), and the questions views ask of them.
  *
- * `resolveTaskDates` propagates start/end dates through the dependency graph, but
- * its result was previously used only for timeline bar positions. This module
- * exposes the same resolution to the Detail panel, list rows, and dependency
- * cards so a task whose schedule is implied by its chain shows consistent dates
- * everywhere — the fix for "figuring out dates in dependency chains is hard."
+ * Two different questions, with one answer each, so no view makes its own rule:
+ * - **When is it planned?** `effectiveDueDate`: an explicit due date, else the
+ *   projected finish. Filters, sorting and Forecast use it.
+ * - **Is it due?** `dueState`: only an explicit due date can be due today or
+ *   overdue, because a projection moves along with today. Today's Due section,
+ *   the status-bar counts, reminders and CLI lint use it.
  *
  * Pure aside from the identity-keyed memo cache.
  */
 import type { Task } from '../types';
 import { resolveTaskDates, type ResolvedTaskDate, type ResolveTaskDatesOptions } from './graph/taskGraphDates';
-import { formatDateISO } from '../utils/dateUtils';
+import { daysBetweenLocal, formatDateISO } from '../utils/dateUtils';
+import { isClosed } from '../utils/taskClosed';
 
 export type { ResolvedTaskDate };
 
 // The store replaces the task array on every change, so caching on array
-// identity is sufficient: a new array means a recompute, the same array reuses.
-// The cached entry also records the calendar-config signature so a settings
-// change (holidays / per-area workweek) invalidates a stale schedule.
+// identity is enough for the tasks. The signature covers everything else the
+// dates depend on: the calendar, the status names, and today (at midnight the
+// same array needs new dates).
 interface ScheduleCacheEntry {
 	sig: string;
 	result: Map<string, ResolvedTaskDate>;
 }
 const cache = new WeakMap<Task[], ScheduleCacheEntry>();
 
-function calendarConfigSignature(options?: ResolveTaskDatesOptions): string {
-	const config = options?.calendarConfig;
-	if (!config) return '';
-	return JSON.stringify([config.holidays, config.recurringHolidays ?? [], config.areaWorkweek]);
+function optionsSignature({ today, statuses, calendarConfig }: ResolveTaskDatesOptions): string {
+	return JSON.stringify([
+		today,
+		statuses && [statuses.startStatus, statuses.blockStatus, statuses.holdStatus, statuses.futureStatus],
+		calendarConfig && [calendarConfig.holidays, calendarConfig.recurringHolidays ?? [], calendarConfig.areaWorkweek],
+	]);
 }
 
 /**
- * Resolve every task's effective schedule. Memoized on the `tasks` array
- * identity (plus the calendar-config signature) on the presentation path. Calls
- * that pass `allTasks` (the graph/timeline layout, which resolve over freshly
- * built filtered sub-lists) are computed directly and not cached.
+ * Resolve every task's schedule, memoized. `tasks` is the **whole store** (or a
+ * preview of it), never a filtered list: hiding a task must not move another's dates.
  */
-export function buildTaskSchedule(tasks: Task[], options?: ResolveTaskDatesOptions): Map<string, ResolvedTaskDate> {
-	if (options?.allTasks) return resolveTaskDates(tasks, options);
-	const sig = calendarConfigSignature(options);
+export function buildTaskSchedule(tasks: Task[], options: ResolveTaskDatesOptions): Map<string, ResolvedTaskDate> {
+	const sig = optionsSignature(options);
 	const cached = cache.get(tasks);
 	if (cached && cached.sig === sig) return cached.result;
 	const result = resolveTaskDates(tasks, options);
@@ -74,49 +76,79 @@ export function resolveProjectedSchedule(
 }
 
 /**
- * List-row / dependency-card inferred-date badge rule (pure). Returns the
- * projected finish date to show as a `~{date}` badge, or null.
- *
- * Only for an incomplete task that has no explicit due date but does have a
- * resolved schedule entry. The badge is informational; it never drives overdue
- * styling or agenda bucketing.
+ * List-row / dependency-card projected-date badge (pure): the finish to show as
+ * `~{date}` on an open task with no due date of its own, or null.
  */
 export function resolveInferredDueDate(
-	task: Pick<Task, 'due_date' | 'is_complete'>,
+	task: Pick<Task, 'due_date' | 'is_complete' | 'is_cancelled'>,
 	resolved: ResolvedTaskDate | undefined,
 ): string | null {
-	if (task.is_complete) return null;
+	if (isClosed(task)) return null;
 	if (task.due_date) return null;
 	if (!resolved) return null;
 	return formatDateISO(resolved.end);
 }
 
 /**
- * The due date every surface should go by (the "engine practice"): the explicit
- * `due_date` when set, otherwise the dependency-chain-projected finish. Read
- * path only — never written back, so edit fields stay on the raw value.
+ * The date a task is planned for and listed under: its `due_date` when set,
+ * otherwise the projected finish. Read path only, never written back.
  *
- * Query evaluation, overdue / due-today counts, overdue styling, reminders and
- * CLI lint all call this, so a projected date is filtered, counted, flagged and
- * reminded the same way an explicit one is.
+ * A tentative projection doesn't count unless the task has a start date of its
+ * own: "if this were unparked today" isn't a plan, and parked work would
+ * otherwise pile up on today. Its badge still shows the date.
  */
 export function effectiveDueDate(
-	task: Pick<Task, 'due_date'>,
+	task: Pick<Task, 'due_date'> & Partial<Pick<Task, 'start_date'>>,
 	resolved: ResolvedTaskDate | undefined,
 ): string | null {
 	if (task.due_date) return task.due_date;
-	return resolved ? formatDateISO(resolved.end) : null;
+	if (!resolved || (resolved.tentative && !task.start_date)) return null;
+	return formatDateISO(resolved.end);
+}
+
+export type DueState = 'overdue' | 'today' | 'upcoming';
+
+/**
+ * Whether a task is due, or null when it has no due date or is closed. Only an
+ * explicit due date counts: unfinished work is projected from today, so "its
+ * projection says today" would be true of most ready work, every day.
+ */
+export function dueState(
+	task: Pick<Task, 'due_date' | 'is_complete' | 'is_cancelled'>,
+	today: string,
+): DueState | null {
+	if (isClosed(task) || !task.due_date) return null;
+	if (task.due_date < today) return 'overdue';
+	return task.due_date === today ? 'today' : 'upcoming';
 }
 
 /**
- * The earliest finish the dependency chain allows, when that's after the task's
+ * The date a task slipped past, for catch-up: its missed due date, or the finish
+ * its original plan gave, once that is `thresholdDays` ago. Only the first
+ * unfinished task of a chain has a plan of its own to slip (`slippedFrom`), so
+ * one late task doesn't bring everything behind it along.
+ */
+export function slippedDate(
+	task: Pick<Task, 'due_date' | 'is_complete' | 'is_cancelled'>,
+	resolved: ResolvedTaskDate | undefined,
+	today: string,
+	thresholdDays: number,
+): string | null {
+	if (dueState(task, today) === 'overdue') return task.due_date;
+	if (isClosed(task) || !resolved?.slippedFrom) return null;
+	const planned = formatDateISO(resolved.slippedFrom);
+	return daysBetweenLocal(planned, today) >= thresholdDays ? planned : null;
+}
+
+/**
+ * The earliest finish the chain and estimate allow, when that's after the task's
  * explicit due date ("At risk: earliest finish Dec 15"); otherwise null. The due
  * date stays the date the task is listed under.
  */
 export function resolveAtRiskFinish(
-	task: Pick<Task, 'is_complete'>,
+	task: Pick<Task, 'is_complete' | 'is_cancelled'>,
 	resolved: ResolvedTaskDate | undefined,
 ): string | null {
-	if (task.is_complete || !resolved?.atRiskFinish) return null;
+	if (isClosed(task) || !resolved?.atRiskFinish) return null;
 	return formatDateISO(resolved.atRiskFinish);
 }

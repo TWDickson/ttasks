@@ -4,6 +4,7 @@ import type TTasksPlugin from '../main';
 import PomodoroPane from '../components/PomodoroPane.svelte';
 import { FocusUntilModal } from '../modals/FocusUntilModal';
 import { TaskJumpSuggestModal } from '../editor/TaskJumpSuggestModal';
+import { isClosed } from '../utils/taskClosed';
 
 export const TASK_POMODORO_VIEW_TYPE = 'ttasks-pomodoro';
 
@@ -65,7 +66,7 @@ export class PomodoroView extends ItemView {
 	}
 
 	private openTaskPicker(): void {
-		const tasks = get(this.plugin.taskStore.tasks).filter((task) => !task.is_complete);
+		const tasks = get(this.plugin.taskStore.tasks).filter((task) => !isClosed(task));
 		if (tasks.length === 0) return;
 		new TaskJumpSuggestModal(this.app, tasks, (task) => {
 			this.pickedTask.set({ path: task.path, name: task.name });

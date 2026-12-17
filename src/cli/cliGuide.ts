@@ -20,6 +20,8 @@ import {
 	pretty, resolveOne, stripMd, taskFromParams, textLine, weekdayName,
 	type CliCommand, type CliContext, type CliParams,
 } from './cliCore';
+import { isClosed } from '../utils/taskClosed';
+import { isTaskReady } from '../query/taskReadiness';
 
 // ── ttasks:context ────────────────────────────────────────────────────────────
 
@@ -30,6 +32,7 @@ const ROLE_MEANINGS = {
 	blocked: 'stuck on something outside the plan; impedes everything downstream; takes blocked-reason=',
 	'on-hold': 'parked on purpose; impedes everything downstream; takes blocked-reason=',
 	future: 'not near-term yet; impedes everything downstream',
+	cancelled: 'will not be done; closed and hidden, and holds nothing up',
 } as const;
 
 type Role = keyof typeof ROLE_MEANINGS;
@@ -38,7 +41,7 @@ function statusRoles(ctx: CliContext): Array<{ name: string; roles: Role[] }> {
 	const policy = ctx.statusPolicy;
 	const pointers: Array<[Role, string | null]> = [
 		['new', policy.initial], ['started', policy.start], ['done', policy.completion],
-		['blocked', policy.block], ['on-hold', policy.hold], ['future', policy.future],
+		['blocked', policy.block], ['on-hold', policy.hold], ['future', policy.future], ['cancelled', policy.cancelled],
 	];
 	return ctx.validValues.statuses.map((name) => ({
 		name,
@@ -52,22 +55,27 @@ export function buildRules(ctx: CliContext): Record<string, string> {
 	const parking = [hold, future].filter(Boolean).join(' and ');
 	return {
 		schedule:
-			'Most tasks have no dates on purpose. TTasks schedules them itself: a task starts when everything it ' +
-			'depends on is done, then takes its estimate (estimated_days, in working days; areas set to skip ' +
-			'weekends also skip holidays). scheduled_start and scheduled_end are that computed plan; they appear ' +
-			'once something in the chain is dated, and a task with none simply has no plan yet. A blank ' +
-			'due_date or start_date is not missing data. Do not fill it in.',
+			'Most tasks have no dates on purpose. TTasks schedules them itself, from today: a task starts when ' +
+			'everything it depends on is done, and never earlier than today, then takes its estimate ' +
+			'(estimated_days, in working days, or one day without one; areas set to skip weekends also skip ' +
+			'holidays). scheduled_start and scheduled_end are that computed plan: the earliest finish, assuming ' +
+			'nothing competes for the time. They move forward each day work is not done. A task with no date, ' +
+			'estimate or dependency in either direction has no plan. A blank due_date or start_date is not ' +
+			'missing data. Do not fill it in.',
+		projections:
+			'projected means scheduled_end is an estimate nobody set; only a due_date can be overdue. tentative ' +
+			'means the task, or something upstream, is parked: its dates assume it is picked up today.',
 		deadlines:
-			'Set due-date= only for a real external deadline. It pins the task to that date instead of the computed ' +
-			'schedule, and everything downstream follows it. To make work take longer, set estimated-days=. To make ' +
+			'Set due-date= only for a real external deadline. It lists the task under that date, and ' +
+			'everything downstream waits for it. To make work take longer, set estimated-days=. To make ' +
 			'it wait for other work, set depends-on= (or add-depends-on=). Use start-date= only when work truly ' +
-			'cannot begin before a date.',
+			'cannot begin before a date; it never makes work start earlier than its dependencies allow.',
 		impediments:
 			`Set ${block} only on the task that is actually stuck, with blocked-reason=${hold ? ` (${hold} takes one too)` : ''}. Every task waiting behind it ` +
 			'shows impeded and impeded_by on its own. Do not restatus those tasks; they clear when the blocker ' +
 			`does.${parking ? ` ${parking} propagate downstream the same way.` : ''}`,
 		derived:
-			'impeded, impeded_by, in_cycle, scheduled_start, scheduled_end and blocks are computed. Read them; ' +
+			'impeded, impeded_by, in_cycle, scheduled_start, scheduled_end, projected, tentative and blocks are computed. Read them; ' +
 			'nothing sets them. ttasks:why explains them for one task.',
 		completion:
 			`Finish work with ttasks:complete (or ttasks:update status=${completion}). A repeating task then creates ` +
@@ -144,15 +152,17 @@ const PRIORITY_RANK: Record<string, number> = { High: 0, Medium: 1, Low: 2, None
 /** The tasks that can be worked on today, best first. Exported for tests. */
 export function readyTasks(ctx: CliContext, pool: Task[]): { ready: Task[]; waitingToStart: number } {
 	const shaped = exportAll(ctx);
+	const byPath = new Map(ctx.tasks.map((task) => [task.path, task]));
 	const { start, block, hold, future } = ctx.statusPolicy;
 	const parked = new Set([block, hold, future].filter((status): status is string => !!status));
 	let waitingToStart = 0;
 	const ready = pool.filter((task) => {
 		const view = shaped.get(task.path);
-		if (task.type !== 'task' || task.is_complete || parked.has(task.status) || !view) return false;
+		if (task.type !== 'task' || isClosed(task) || parked.has(task.status) || !view) return false;
 		if (view.impeded || view.in_cycle) return false;
-		const startsOn = task.start_date ?? view.scheduled_start ?? null;
-		if (startsOn && startsOn > ctx.today) {
+		// Started work is workable whatever it says upstream. The rest needs its
+		// dependencies done (the same test as Today's Next up) and its start date reached.
+		if (task.status !== start && (!isTaskReady(task, byPath) || (task.start_date && task.start_date > ctx.today))) {
 			waitingToStart++;
 			return false;
 		}
@@ -211,7 +221,7 @@ function waitTree(task: Task, byPath: Map<string, Task>, shaped: Map<string, Exp
 	if (depth >= MAX_DEPTH) return [];
 	return task.depends_on.flatMap((dep) => {
 		const upstream = byPath.get(stripMd(dep));
-		if (!upstream || upstream.is_complete || seen.has(upstream.path)) return [];
+		if (!upstream || isClosed(upstream) || seen.has(upstream.path)) return [];
 		const next = new Set(seen).add(upstream.path);
 		const node: WaitNode = { ref: upstream.id, name: upstream.name, status: upstream.status };
 		if (upstream.blocked_reason) node.blocked_reason = upstream.blocked_reason;
@@ -232,22 +242,25 @@ export function explainTask(ctx: CliContext, task: Task) {
 	const reasons: string[] = [];
 
 	if (task.is_complete) reasons.push(`It is complete (${task.status}${task.completed ? `, ${task.completed}` : ''}).`);
+	else if (task.is_cancelled) reasons.push(`It is closed without being done (${task.status}).`);
 	if (task.status === block || (hold && task.status === hold)) {
 		reasons.push(`Its status is ${task.status}${task.blocked_reason ? `: ${task.blocked_reason}` : ', with no reason given'}.`);
 	} else if (task.status === future) reasons.push(`Its status is ${task.status}.`);
 	if (view.impeded) reasons.push(`It is impeded (${view.impeded}) by ${(view.impeded_by ?? []).join(', ') || 'an upstream task'}. Clear that, not this task.`);
 	if (view.in_cycle) reasons.push('It is in a dependency loop, so it has no schedule. Remove one of the dependencies.');
-	const waitingOn = task.is_complete ? [] : waitTree(task, byPath, shaped, new Set([task.path]), 0);
+	const waitingOn = isClosed(task) ? [] : waitTree(task, byPath, shaped, new Set([task.path]), 0);
 	if (waitingOn.length) reasons.push(`It waits on ${waitingOn.length} unfinished task${waitingOn.length === 1 ? '' : 's'}.`);
-	const startsOn = task.start_date ?? view.scheduled_start ?? null;
-	if (!task.is_complete && startsOn && startsOn > ctx.today) {
-		reasons.push(task.start_date
-			? `Its start date is ${task.start_date}.`
-			: `The schedule starts it on ${startsOn}, when the work before it is done.`);
+	if (!isClosed(task) && task.status !== ctx.statusPolicy.start) {
+		const notBefore = task.start_date && task.start_date > ctx.today ? task.start_date : null;
+		if (notBefore) reasons.push(`Its start date is ${notBefore}.`);
+		const startsOn = view.scheduled_start;
+		if (waitingOn.length && startsOn && startsOn > (notBefore ?? ctx.today)) {
+			reasons.push(`The schedule starts it on ${startsOn}, when the work before it is done${view.tentative ? ' (tentative: if the parked work were picked up today)' : ''}.`);
+		}
 	}
 
 	const unblocks = ctx.tasks
-		.filter((other) => !other.is_complete && other.depends_on.some((dep) => stripMd(dep) === stripMd(task.path)))
+		.filter((other) => !isClosed(other) && other.depends_on.some((dep) => stripMd(dep) === stripMd(task.path)))
 		.map((other) => other.name);
 
 	return {
@@ -258,6 +271,8 @@ export function explainTask(ctx: CliContext, task: Task) {
 		...(waitingOn.length ? { waiting_on: waitingOn } : {}),
 		...(view.scheduled_start ? { scheduled_start: view.scheduled_start } : {}),
 		...(view.scheduled_end ? { scheduled_end: view.scheduled_end } : {}),
+		...(view.projected ? { projected: true } : {}),
+		...(view.tentative ? { tentative: true } : {}),
 		...(unblocks.length ? { unblocks } : {}),
 	};
 }

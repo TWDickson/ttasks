@@ -1,5 +1,6 @@
 import type { Task } from '../../types';
 import type { HybridTimelineGrouping, TaskGraphNode } from './taskGraph';
+import { isClosed } from '../../utils/taskClosed';
 
 export function laneHeaderClass(
 	lane: { label: string; heightPx: number },
@@ -29,7 +30,7 @@ export function groupingLabel(mode: HybridTimelineGrouping): string {
 
 /** Ready work: open, with nothing incomplete upstream — it can be started now. */
 export function isReadyNode(node: TaskGraphNode): boolean {
-	return !node.task.is_complete && node.blockedIncomingCount === 0;
+	return !isClosed(node.task) && node.blockedIncomingCount === 0;
 }
 
 /** The one-line dependency summary under a node card's title. */

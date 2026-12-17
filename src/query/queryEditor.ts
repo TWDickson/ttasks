@@ -25,7 +25,7 @@ export interface QueryEditorSettingsContext {
 export const FILTER_FIELDS: FilterField[] = [
 	'area', 'status', 'priority', 'labels', 'type',
 	'due_date', 'start_date', 'created',
-	'is_complete', 'is_inbox',
+	'is_complete', 'is_closed', 'is_inbox',
 	'parent_task', 'depends_on', 'blocks', 'assigned_to',
 ];
 
@@ -53,6 +53,7 @@ const FIELD_CATEGORY: Record<FilterField, FieldCategory> = {
 	start_date: 'date',
 	created: 'date',
 	is_complete: 'boolean',
+	is_closed: 'boolean',
 	is_inbox: 'boolean',
 	parent_task: 'relationship',
 	depends_on: 'relationship_array',
@@ -116,6 +117,7 @@ export function selectOptionsForField(
 		case 'priority': return ['High', 'Medium', 'Low', 'None'];
 		case 'type': return ['task', 'project'];
 		case 'is_complete':
+		case 'is_closed':
 		case 'is_inbox': return ['true', 'false'];
 		case 'labels': return settings.labelValues ?? [];
 		default: return [];

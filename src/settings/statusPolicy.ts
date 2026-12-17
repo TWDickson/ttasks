@@ -27,6 +27,7 @@
 
 import {
 	DEFAULT_SETTINGS,
+	resolveCancelledStatus,
 	resolveCompletionStatus,
 	resolveConfiguredStatus,
 	resolveEmergencyStatus,
@@ -42,6 +43,7 @@ export interface StatusPolicySettings {
 	statuses?: string[] | null;
 	completionStatus?: string | null;
 	futureStatus?: string | null;
+	cancelledStatus?: string | null;
 	quickActions?: {
 		startStatus?: string | null;
 		blockStatus?: string | null;
@@ -81,6 +83,11 @@ export interface StatusPolicy {
 	 * one to the first configured status would mark the entire graph Future.
 	 */
 	readonly future: string | null;
+	/**
+	 * The status meaning "won't be done", or `null` when the vault has none. Such
+	 * a task is closed (`isClosed`, utils/taskClosed.ts) without being complete.
+	 */
+	readonly cancelled: string | null;
 	/** Whether a status means the task is complete. */
 	isComplete(status: string): boolean;
 	/**
@@ -111,6 +118,8 @@ export function buildStatusPolicy(settings: StatusPolicySettings | null | undefi
 	const hold = resolveOptionalStatus(all, quickActions.holdStatus, DEFAULT_SETTINGS.quickActions.holdStatus) || null;
 	const future = resolveOptionalStatus(all, settings?.futureStatus, DEFAULT_SETTINGS.futureStatus) || null;
 
+	const cancelled = resolveCancelledStatus(all, settings?.cancelledStatus ?? DEFAULT_SETTINGS.cancelledStatus, completion) || null;
+
 	return {
 		all,
 		initial,
@@ -119,6 +128,7 @@ export function buildStatusPolicy(settings: StatusPolicySettings | null | undefi
 		block,
 		hold,
 		future,
+		cancelled,
 		isComplete: (status) => status === completion,
 		isSystem: (status) => status === completion,
 	};

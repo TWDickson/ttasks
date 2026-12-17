@@ -192,15 +192,29 @@ Body = free-form markdown notes only. The plugin renders all structured UI on to
   (`.tt-badge-cat` / `.tt-badge-type`), because area identity lives on the spine
   and labels carry none. A badge that reads no colour must not *look* different
   for having one configured; that asymmetry was a real bug, not a style choice.
+- **The schedule has one source: `plugin.taskSchedule()`** (`host.taskSchedule()`
+  in components). It is worked out from the whole store and cached, so call it
+  freely, filter its result, and never compute dates from a filtered list: a
+  hidden dependency would move every date behind it. Scheduling rules live only
+  in `src/store/graph/taskGraphDates.ts`, with the questions views ask in
+  `src/store/taskSchedule.ts`. Use `effectiveDueDate` for "when is it planned"
+  (filters, sort, Forecast) and `dueState` for "is it due or overdue" (explicit
+  due dates only, since projections move with today). Rules as tests:
+  `src/store/scheduleRules.test.ts`.
+- **`isClosed(task)` for "no longer open", `is_complete` for "finished"**
+  (`src/utils/taskClosed.ts`). A cancelled task is closed but not complete, so
+  hiding, dependencies, due checks and archiving ask `isClosed`; completion
+  labels, progress counts and repeats ask `is_complete`. Derive both flags with
+  `statusFlags()`.
 - **Read status pointers off `plugin.statusPolicy`, don't re-resolve them.**
   `completionStatus` and the quick-action start/block/hold names are pointers
   into the user's `statuses` list, and `normalizeSettingsFromSources` already
   re-resolves every one of them on load, on **every** `saveSettings()`, and on
   external change. So `plugin.statusPolicy.completion` / `.start` / `.block` /
-  `.initial` are the answer — never call `resolveCompletionStatus(settings.
+  `.initial` / `.cancelled` are the answer — never call `resolveCompletionStatus(settings.
   statuses, …)` at the point of use, and never hand-inline `statuses[0] ??
   'Active'`. The resolvers are not exported from `src/settings.ts` on purpose;
-  they belong to normalization. `.hold` is `string | null` because a vault with
+  they belong to normalization. `.hold` (like `.cancelled`) is `string | null` because a vault with
   no Hold status must not fall back — doing so cascades a bogus Hold across the
   whole dependency graph. Any new plugin *mock* (tests, `test-rig/fixtures.ts`)
   needs a `statusPolicy` alongside its `settings`.

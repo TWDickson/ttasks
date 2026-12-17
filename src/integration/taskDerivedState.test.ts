@@ -3,7 +3,8 @@ import type { Task } from '../types';
 import { computeDerivedTaskState } from './taskDerivedState';
 import { buildTaskJsonDocument } from './taskJsonExport';
 
-const STATUSES = { blockStatus: 'Blocked', holdStatus: 'Hold', futureStatus: 'Future' };
+const TODAY = '2026-07-06'; // a Monday
+const STATUSES = { startStatus: 'In Progress', blockStatus: 'Blocked', holdStatus: 'Hold', futureStatus: 'Future' };
 
 function makeTask(overrides: Partial<Task> = {}): Task {
 	return {
@@ -46,7 +47,7 @@ function chain(aStatus: string): Task[] {
 
 describe('computeDerivedTaskState — impediment', () => {
 	it('names the upstream blocker on every task behind it, transitively', () => {
-		const derived = computeDerivedTaskState({ allTasks: chain('Blocked'), statuses: STATUSES });
+		const derived = computeDerivedTaskState({ today: TODAY, allTasks: chain('Blocked'), statuses: STATUSES });
 
 		expect(derived.get('T/b.md')?.impeded).toBe('Blocked');
 		expect(derived.get('T/b.md')?.impeded_by).toEqual(['Alpha']);
@@ -60,13 +61,13 @@ describe('computeDerivedTaskState — impediment', () => {
 	// would make the field mean two different things, and the AI would then have
 	// to work out which — exactly the reasoning this change exists to remove.
 	it('leaves the blocker itself unmarked — its own status already says so', () => {
-		const derived = computeDerivedTaskState({ allTasks: chain('Blocked'), statuses: STATUSES });
+		const derived = computeDerivedTaskState({ today: TODAY, allTasks: chain('Blocked'), statuses: STATUSES });
 
 		expect(derived.get('T/a.md')?.impeded).toBeUndefined();
 	});
 
 	it('carries Hold downstream as the weaker signal', () => {
-		const derived = computeDerivedTaskState({ allTasks: chain('Hold'), statuses: STATUSES });
+		const derived = computeDerivedTaskState({ today: TODAY, allTasks: chain('Hold'), statuses: STATUSES });
 
 		expect(derived.get('T/b.md')?.impeded).toBe('Hold');
 	});
@@ -78,7 +79,7 @@ describe('computeDerivedTaskState — impediment', () => {
 		const target = makeTask({ id: 't', path: 'T/t.md', name: 'Target', depends_on: ['T/h.md', 'T/k.md'] });
 
 		for (const order of [[held, blocked, target], [blocked, held, target], [target, held, blocked]]) {
-			const derived = computeDerivedTaskState({ allTasks: order, statuses: STATUSES });
+			const derived = computeDerivedTaskState({ today: TODAY, allTasks: order, statuses: STATUSES });
 			expect(derived.get('T/t.md')?.impeded).toBe('Blocked');
 			expect(derived.get('T/t.md')?.impeded_by).toEqual(['Stuck']);
 		}
@@ -87,8 +88,9 @@ describe('computeDerivedTaskState — impediment', () => {
 	it('uses the vault\'s configured status name, not the word "Blocked"', () => {
 		const tasks = chain('Escalated');
 		const derived = computeDerivedTaskState({
+			today: TODAY,
 			allTasks: tasks,
-			statuses: { blockStatus: 'Escalated', holdStatus: 'Parked', futureStatus: 'Future' },
+			statuses: { startStatus: 'In Progress', blockStatus: 'Escalated', holdStatus: 'Parked', futureStatus: 'Future' },
 		});
 
 		expect(derived.get('T/b.md')?.impeded).toBe('Escalated');
@@ -98,8 +100,9 @@ describe('computeDerivedTaskState — impediment', () => {
 	// downstream reads as impeded.
 	it('derives nothing from Hold when the vault has no Hold status', () => {
 		const derived = computeDerivedTaskState({
+			today: TODAY,
 			allTasks: chain('Hold'),
-			statuses: { blockStatus: 'Blocked', holdStatus: null, futureStatus: 'Future' },
+			statuses: { startStatus: 'In Progress', blockStatus: 'Blocked', holdStatus: null, futureStatus: 'Future' },
 		});
 
 		expect(derived.get('T/b.md')?.impeded).toBeUndefined();
@@ -110,7 +113,7 @@ describe('computeDerivedTaskState — impediment', () => {
 	// `status: Active` on a task queued behind unscheduled work will happily tell
 	// you to start it today.
 	it('carries Future downstream as the weakest signal', () => {
-		const derived = computeDerivedTaskState({ allTasks: chain('Future'), statuses: STATUSES });
+		const derived = computeDerivedTaskState({ today: TODAY, allTasks: chain('Future'), statuses: STATUSES });
 
 		expect(derived.get('T/b.md')?.impeded).toBe('Future');
 		expect(derived.get('T/b.md')?.impeded_by).toEqual(['Alpha']);
@@ -122,7 +125,7 @@ describe('computeDerivedTaskState — impediment', () => {
 		const held = makeTask({ id: 'h', path: 'T/h.md', name: 'Held', status: 'Hold' });
 		const target = makeTask({ id: 't', path: 'T/t.md', name: 'Target', depends_on: ['T/f.md', 'T/h.md'] });
 
-		const derived = computeDerivedTaskState({ allTasks: [future, held, target], statuses: STATUSES });
+		const derived = computeDerivedTaskState({ today: TODAY, allTasks: [future, held, target], statuses: STATUSES });
 
 		expect(derived.get('T/t.md')?.impeded).toBe('Hold');
 		expect(derived.get('T/t.md')?.impeded_by).toEqual(['Held']);
@@ -130,8 +133,9 @@ describe('computeDerivedTaskState — impediment', () => {
 
 	it('derives nothing from Future when the vault has no Future status', () => {
 		const derived = computeDerivedTaskState({
+			today: TODAY,
 			allTasks: chain('Future'),
-			statuses: { blockStatus: 'Blocked', holdStatus: 'Hold', futureStatus: null },
+			statuses: { startStatus: 'In Progress', blockStatus: 'Blocked', holdStatus: 'Hold', futureStatus: null },
 		});
 
 		expect(derived.get('T/b.md')?.impeded).toBeUndefined();
@@ -142,7 +146,7 @@ describe('computeDerivedTaskState — impediment', () => {
 		tasks[0].is_complete = true;
 		tasks[0].completed = '2026-08-01';
 
-		const derived = computeDerivedTaskState({ allTasks: tasks, statuses: STATUSES });
+		const derived = computeDerivedTaskState({ today: TODAY, allTasks: tasks, statuses: STATUSES });
 
 		expect(derived.get('T/b.md')?.impeded).toBeUndefined();
 	});
@@ -153,11 +157,23 @@ describe('computeDerivedTaskState — schedule', () => {
 		const a = makeTask({ id: 'aaa', path: 'T/a.md', name: 'Alpha', start_date: '2026-09-01', estimated_days: 2 });
 		const b = makeTask({ id: 'bbb', path: 'T/b.md', name: 'Bravo', depends_on: ['T/a.md'], estimated_days: 3 });
 
-		const derived = computeDerivedTaskState({ allTasks: [a, b], statuses: STATUSES });
+		const derived = computeDerivedTaskState({ today: TODAY, allTasks: [a, b], statuses: STATUSES });
 
 		// Alpha: 09-01 + 2 days. Bravo starts the day after, and runs 3 days.
 		expect(derived.get('T/b.md')?.scheduled_start).toBe('2026-09-03');
 		expect(derived.get('T/b.md')?.scheduled_end).toBe('2026-09-05');
+	});
+
+	it('says which finishes are projections, and which assume parked work is picked up', () => {
+		const parked = makeTask({ id: 'aaa', path: 'T/a.md', name: 'Alpha', status: 'Future', estimated_days: 2 });
+		const behind = makeTask({ id: 'bbb', path: 'T/b.md', name: 'Bravo', depends_on: ['T/a.md'], due_date: '2026-07-07' });
+		const ready = makeTask({ id: 'ccc', path: 'T/c.md', name: 'Charlie', estimated_days: 1 });
+		const derived = computeDerivedTaskState({ today: TODAY, allTasks: [parked, behind, ready], statuses: STATUSES });
+		expect(derived.get('T/a.md')).toMatchObject({ scheduled_end: '2026-07-07', projected: true, tentative: true });
+		// It has a due date, so its schedule isn't marked as a projection.
+		expect(derived.get('T/b.md')).toMatchObject({ scheduled_end: '2026-07-08', tentative: true });
+		expect(derived.get('T/b.md')?.projected).toBeUndefined();
+		expect(derived.get('T/c.md')?.tentative).toBeUndefined();
 	});
 
 	// Restating dates the export already carries is noise, and noise in a field
@@ -165,7 +181,7 @@ describe('computeDerivedTaskState — schedule', () => {
 	it('omits the projection when it only restates the explicit dates', () => {
 		const task = makeTask({ path: 'T/x.md', start_date: '2026-09-01', due_date: '2026-09-01' });
 
-		const derived = computeDerivedTaskState({ allTasks: [task], statuses: STATUSES });
+		const derived = computeDerivedTaskState({ today: TODAY, allTasks: [task], statuses: STATUSES });
 
 		expect(derived.get('T/x.md')?.scheduled_start).toBeUndefined();
 	});
@@ -173,7 +189,7 @@ describe('computeDerivedTaskState — schedule', () => {
 	it('omits the projection for completed work — history, not a plan', () => {
 		const task = makeTask({ path: 'T/x.md', is_complete: true, completed: '2026-08-01', status: 'Done' });
 
-		const derived = computeDerivedTaskState({ allTasks: [task], statuses: STATUSES });
+		const derived = computeDerivedTaskState({ today: TODAY, allTasks: [task], statuses: STATUSES });
 
 		expect(derived.get('T/x.md')?.scheduled_start).toBeUndefined();
 	});
@@ -182,7 +198,7 @@ describe('computeDerivedTaskState — schedule', () => {
 		const a = makeTask({ id: 'aaa', path: 'T/a.md', name: 'Alpha', depends_on: ['T/b.md'] });
 		const b = makeTask({ id: 'bbb', path: 'T/b.md', name: 'Bravo', depends_on: ['T/a.md'] });
 
-		const derived = computeDerivedTaskState({ allTasks: [a, b], statuses: STATUSES });
+		const derived = computeDerivedTaskState({ today: TODAY, allTasks: [a, b], statuses: STATUSES });
 
 		expect(derived.get('T/a.md')?.in_cycle).toBe(true);
 		expect(derived.get('T/b.md')?.in_cycle).toBe(true);
@@ -195,6 +211,7 @@ describe('computeDerivedTaskState — schedule', () => {
 		const b = makeTask({ id: 'bbb', path: 'T/b.md', name: 'Bravo', area: 'Work', depends_on: ['T/a.md'] });
 
 		const derived = computeDerivedTaskState({
+			today: TODAY,
 			allTasks: [a, b],
 			statuses: STATUSES,
 			calendarConfig: { holidays: [], areaWorkweek: { Work: true } },
@@ -211,6 +228,7 @@ describe('derived state in the export document', () => {
 		const [blocker, middle, tail] = chain('Blocked');
 		const doc = buildTaskJsonDocument([middle, tail], 'ai', 'now', undefined, 'full', {
 			allTasks: [blocker, middle, tail],
+			today: TODAY,
 			statuses: STATUSES,
 		});
 
@@ -226,6 +244,7 @@ describe('derived state in the export document', () => {
 		const [blocker, middle] = chain('Active');
 		const doc = buildTaskJsonDocument([middle], 'ai', 'now', undefined, 'full', {
 			allTasks: [blocker, middle],
+			today: TODAY,
 			statuses: STATUSES,
 		});
 
@@ -236,10 +255,11 @@ describe('derived state in the export document', () => {
 		const task = makeTask({ path: 'T/x.md', start_date: '2026-09-01', due_date: '2026-09-01' });
 		const doc = buildTaskJsonDocument([task], 'ai', 'now', undefined, 'full', {
 			allTasks: [task],
+			today: TODAY,
 			statuses: STATUSES,
 		});
 
-		for (const field of ['impeded', 'impeded_by', 'in_cycle', 'scheduled_start', 'scheduled_end']) {
+		for (const field of ['impeded', 'impeded_by', 'in_cycle', 'scheduled_start', 'scheduled_end', 'projected', 'tentative']) {
 			expect(doc.tasks[0]).not.toHaveProperty(field);
 		}
 	});
@@ -248,6 +268,7 @@ describe('derived state in the export document', () => {
 	it('never emits derived fields in full mode', () => {
 		const doc = buildTaskJsonDocument(chain('Blocked'), 'full', 'now', undefined, 'full', {
 			allTasks: chain('Blocked'),
+			today: TODAY,
 			statuses: STATUSES,
 		});
 

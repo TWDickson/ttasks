@@ -33,6 +33,7 @@ import type { Task } from '../types';
 import { normalizeTaskPath } from '../store/graph/taskGraph';
 import { resolveTaskRef, taskRefName, type TaskRefIndex } from '../utils/taskRef';
 import type { BadgePalette } from '../utils/badgePalette';
+import { isClosed } from '../utils/taskClosed';
 
 export type ImpedimentKind = 'blocked' | 'held' | 'future';
 
@@ -100,7 +101,7 @@ export function computeImpediments(
 	/** The impediment a task carries in its own right, ignoring its dependencies. */
 	function ownKind(task: Task): ImpedimentKind | null {
 		// A completed task is nobody's impediment, whatever its status field says.
-		if (task.is_complete) return null;
+		if (isClosed(task)) return null;
 		if (statuses.blockStatus && task.status === statuses.blockStatus) return 'blocked';
 		if (statuses.holdStatus && task.status === statuses.holdStatus) return 'held';
 		if (statuses.futureStatus && task.status === statuses.futureStatus) return 'future';
@@ -122,7 +123,7 @@ export function computeImpediments(
 		if (visiting.has(task.path)) return { state: null, truncated: true };
 
 		// A completed task is not impeded, and passes nothing downstream.
-		if (task.is_complete) {
+		if (isClosed(task)) {
 			memo.set(task.path, null);
 			return { state: null, truncated: false };
 		}

@@ -36,7 +36,7 @@ function mountCatchUp(tasks: Task[]) {
 		settings: { reminders: { staleThresholdDays: 7 } },
 		statusPolicy: buildStatusPolicy({ statuses: DEFAULT_STATUSES }),
 		taskStore: store,
-		taskSchedule: (preview?: Task[]) => buildTaskSchedule(preview ?? tasks),
+		taskSchedule: (preview?: Task[]) => buildTaskSchedule(preview ?? tasks, { today: TODAY }),
 		notify: vi.fn(),
 	} as unknown as CatchUpHost;
 	const onClose = vi.fn();

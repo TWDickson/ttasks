@@ -3,11 +3,12 @@ import type { Task } from '../types';
 import type { ResolvedTaskDate } from '../store/taskSchedule';
 import { buildTaskSchedule } from '../store/taskSchedule';
 import {
-	applyCatchUpDecisions, buildCatchUpQueue, catchUpDateChoices, chainConflicts, countWrites, decisionChanges, previewDecisions,
+	applyCatchUpDecisions, buildCatchUpQueue, catchUpDateChoices, chainConflicts, countWrites, dateField, decisionChanges, previewDecisions,
 	type StagedDecision,
 } from './catchUpPlan';
 
 const TODAY = '2026-12-09'; // a Wednesday
+const POLICY = { start: 'In Progress', completion: 'Completed', cancelled: 'Cancelled' };
 
 function task(id: string, overrides: Partial<Task> = {}): Task {
 	return {
@@ -74,11 +75,23 @@ describe('buildCatchUpQueue — who needs catching up', () => {
 		expect(queue([task('loose')])).toEqual([]);
 	});
 
-	it('counts a projected date that has passed, and says it was projected', () => {
-		const schedule = new Map([['Tasks/p.md', { start: new Date('2026-12-01T00:00:00'), end: new Date('2026-12-05T00:00:00'), isInferred: true }]]);
-		const [item] = queue([task('p')], { schedule });
-		expect(item.reasons).toEqual(['slipped']);
-		expect(item.projected).toBe(true);
+	it('takes the first unfinished task of a chain whose plan ran out, and nothing behind it', () => {
+		const tasks = [
+			task('done', { is_complete: true, status: 'Completed', completed: '2026-11-20' }),
+			task('first', { depends_on: ['Tasks/done.md'], estimated_days: 3 }),
+			task('second', { depends_on: ['Tasks/first.md'], estimated_days: 1 }),
+			task('parked', { depends_on: ['Tasks/done.md'], status: 'Hold' }),
+			task('recent', { start_date: '2026-12-07', estimated_days: 1 }),
+		];
+		const statuses = { startStatus: 'In Progress', blockStatus: 'Blocked', holdStatus: 'Hold', futureStatus: 'Future' };
+		const q = queue(tasks, { schedule: buildTaskSchedule(tasks, { today: TODAY, statuses }) });
+		expect(q.map((item) => item.task.id)).toEqual(['first']);
+		// The finish its plan gave, not today's projection.
+		expect(q[0]).toMatchObject({ reasons: ['slipped'], due: '2026-11-23', projected: true });
+	});
+
+	it('skips cancelled tasks', () => {
+		expect(queue([task('dropped', { status: 'Cancelled', is_cancelled: true, due_date: '2026-12-01' })])).toEqual([]);
 	});
 
 	it('narrows to the given paths', () => {
@@ -138,8 +151,9 @@ describe('catchUpDateChoices', () => {
 
 describe('applyCatchUpDecisions', () => {
 	it('writes each decision through the matching store call and skips skips', async () => {
-		const tasks = new Map(['a', 'b', 'c', 'd', 'e'].map((id) => [`Tasks/${id}.md`, task(id)]));
+		const tasks = new Map(['a', 'b', 'c', 'd', 'e'].map((id) => [`Tasks/${id}.md`, task(id, { due_date: '2026-12-01' })]));
 		const deps = {
+			policy: POLICY,
 			getTask: (path: string) => tasks.get(path),
 			complete: vi.fn(async () => null),
 			update: vi.fn(async () => {}),
@@ -147,7 +161,7 @@ describe('applyCatchUpDecisions', () => {
 		};
 		const staged = [
 			{ path: 'Tasks/a.md', decision: { kind: 'done' as const } },
-			{ path: 'Tasks/b.md', decision: { kind: 'due' as const, date: '2026-12-14' } },
+			{ path: 'Tasks/b.md', decision: { kind: 'date' as const, date: '2026-12-14' } },
 			{ path: 'Tasks/c.md', decision: { kind: 'clear-date' as const } },
 			{ path: 'Tasks/d.md', decision: { kind: 'status' as const, status: 'Hold' } },
 			{ path: 'Tasks/e.md', decision: { kind: 'skip' as const } },
@@ -163,6 +177,7 @@ describe('applyCatchUpDecisions', () => {
 
 	it('keeps going past a missing task or a failed write', async () => {
 		const deps = {
+			policy: POLICY,
 			getTask: (path: string) => (path === 'Tasks/gone.md' ? undefined : task('ok')),
 			complete: vi.fn(async () => { throw new Error('disk'); }),
 			update: vi.fn(async () => {}),
@@ -171,9 +186,26 @@ describe('applyCatchUpDecisions', () => {
 		const result = await applyCatchUpDecisions([
 			{ path: 'Tasks/gone.md', decision: { kind: 'clear-date' } },
 			{ path: 'Tasks/ok.md', decision: { kind: 'done' } },
-			{ path: 'Tasks/ok.md', decision: { kind: 'due', date: '2026-12-10' } },
+			{ path: 'Tasks/ok.md', decision: { kind: 'date', date: '2026-12-10' } },
 		], deps);
 		expect(result).toEqual({ applied: 1, failed: 2 });
+	});
+});
+
+describe('which field a new date writes', () => {
+	it('keeps due dates for real deadlines and started work, and else sets "not before"', () => {
+		expect(dateField(task('a', { due_date: '2026-12-01' }), POLICY)).toBe('due_date');
+		expect(dateField(task('a', { status: 'In Progress' }), POLICY)).toBe('due_date');
+		expect(dateField(task('a'), POLICY)).toBe('start_date');
+	});
+
+	it('previews and writes the same field', async () => {
+		const undated = task('a');
+		const staged = [{ path: undated.path, decision: { kind: 'date' as const, date: '2026-12-14' } }];
+		expect(previewDecisions([undated], staged, TODAY, POLICY)[0]).toMatchObject({ start_date: '2026-12-14', due_date: null });
+		const update = vi.fn(async () => {});
+		await applyCatchUpDecisions(staged, { policy: POLICY, getTask: () => undated, complete: vi.fn(), update, setStatus: vi.fn() });
+		expect(update).toHaveBeenCalledWith(undated.path, { start_date: '2026-12-14' });
 	});
 });
 
@@ -190,11 +222,11 @@ describe('deciding several at once', () => {
 			allTasks: tasks,
 			staged,
 			undecided: new Set(undecided),
-			before: buildTaskSchedule(tasks),
-			after: buildTaskSchedule(previewDecisions(tasks, staged, TODAY)),
+			before: buildTaskSchedule(tasks, { today: TODAY }),
+			after: buildTaskSchedule(previewDecisions(tasks, staged, TODAY, POLICY), { today: TODAY }),
 		}).map((found) => found.id);
 	}
-	const due = (id: string, date: string): StagedDecision => ({ path: `Tasks/${id}.md`, decision: { kind: 'due', date } });
+	const due = (id: string, date: string): StagedDecision => ({ path: `Tasks/${id}.md`, decision: { kind: 'date', date } });
 
 	it('warns when a shared date puts a dependent on the same day as its blocker', () => {
 		const tasks = [

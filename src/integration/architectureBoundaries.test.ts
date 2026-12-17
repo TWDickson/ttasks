@@ -77,6 +77,7 @@ describe('architecture boundaries', () => {
 			'src/utils/frontmatterValue.ts',
 			'src/utils/pathUtils.ts',
 			'src/utils/taskLabel.ts',
+			'src/utils/taskClosed.ts',
 			'src/utils/taskRef.ts',
 			'src/utils/deviceStore.ts',
 			'src/utils/badgePalette.ts',

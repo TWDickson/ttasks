@@ -144,8 +144,10 @@ const AI_IMPORT_META_BASE: Omit<TaskJsonMeta, 'validValues'> = {
 	derived:
 		'TTasks has already worked out the graph for you. "impeded" names the status stopping an entry ' +
 		'from upstream and "impeded_by" names what has to clear first. "scheduled_start" and ' +
-		'"scheduled_end" are the dates the dependency chain implies. "in_cycle" means the entry sits in ' +
-		'a dependency loop and cannot be scheduled at all. Each one is left out when it does not apply, ' +
+		'"scheduled_end" are the dates TTasks works out from today, the dependency chain and the estimates: ' +
+		'the earliest finish, not a promise. "projected" means nobody set that date, so it cannot be ' +
+		'overdue. "tentative" means something is parked, and the dates assume it is picked up today. ' +
+		'"in_cycle" means the entry sits in a dependency loop and cannot be scheduled at all. Each one is left out when it does not apply, ' +
 		'so no "impeded" means nothing upstream is stopping it. Read these. Do not recompute them, and ' +
 		'never send them back — they are ignored.',
 	impediments:
@@ -156,8 +158,8 @@ const AI_IMPORT_META_BASE: Omit<TaskJsonMeta, 'validValues'> = {
 		'Most entries have no dates on purpose, and a blank "start_date" or "due_date" is NOT missing ' +
 		'data — "scheduled_start"/"scheduled_end" already show when the chain puts the work. Do not fill ' +
 		'blank dates in and do not flag them. To make something take longer, set "estimated_days". Set ' +
-		'"due_date" ONLY for a real external deadline; it overrides the computed schedule and pins ' +
-		'everything downstream.',
+		'"due_date" ONLY for a real external deadline; everything downstream waits for it. ' +
+		'"start_date" means not before that date.',
 	sequences:
 		'To order work, send "depends_on" listing what must finish first, by ref or name. Entries you ' +
 		'create in the same reply can be referenced by name. This adds links and keeps existing ones. ' +
@@ -173,7 +175,7 @@ const AI_IMPORT_META_BASE: Omit<TaskJsonMeta, 'validValues'> = {
 		'"notes" is the entry\'s markdown body. Sending it REPLACES the whole body. Leave "notes" out to ' +
 		'keep the body as it is. That is the safe default.',
 	updatableFields: [...AI_UPDATABLE_FIELDS],
-	ignoredOnImport: ['blocks', 'impeded', 'impeded_by', 'in_cycle', 'scheduled_start', 'scheduled_end'],
+	ignoredOnImport: ['blocks', 'impeded', 'impeded_by', 'in_cycle', 'scheduled_start', 'scheduled_end', 'projected', 'tentative'],
 };
 
 /** Static meta with no `validValues` — the shape used when the caller doesn't supply settings. */
@@ -235,6 +237,10 @@ export interface ExportedTask {
 	scheduled_start?: string;
 	/** Derived: projected finish from the chain plus `estimated_days`. */
 	scheduled_end?: string;
+	/** Derived: `scheduled_end` is an estimate, with no due date set. */
+	projected?: boolean;
+	/** Derived: the schedule assumes parked work is picked up today. */
+	tentative?: boolean;
 	due_time?: string | null;
 	estimated_days: number | null;
 	workweek_only?: boolean;
@@ -307,6 +313,8 @@ function exportOne(
 			due_date: task.due_date,
 			scheduled_start: derived?.scheduled_start,
 			scheduled_end: derived?.scheduled_end,
+			projected: derived?.projected,
+			tentative: derived?.tentative,
 			due_time: task.due_time || undefined,
 			estimated_days: task.estimated_days,
 			completed: task.completed,

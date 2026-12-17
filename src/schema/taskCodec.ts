@@ -26,7 +26,7 @@ import type { RepeatRule } from '../repeat/types';
  */
 
 /** Fields that live in frontmatter (everything except file metadata, the body, and derived flags). */
-export type StoredTaskFields = Omit<Task, 'id' | 'slug' | 'path' | 'notes' | 'is_complete' | 'is_inbox' | 'blocks'>;
+export type StoredTaskFields = Omit<Task, 'id' | 'slug' | 'path' | 'notes' | 'is_complete' | 'is_cancelled' | 'is_inbox' | 'blocks'>;
 
 const ALL_REPEAT_KEYS = Object.values(REPEAT_KEYS);
 
@@ -110,12 +110,15 @@ function encode(kind: FieldKind, value: unknown, resolveName: (pathWithoutExt: s
 	const link = (p: unknown): string => {
 		if (!p || typeof p !== 'string') return 'null';
 		const clean = p.replace(/\.md$/, '');
+		// The filename alone: its hash is unique, and a folder in the link goes
+		// stale when the note moves (lint's `prefixed-link`).
+		const leaf = clean.split('/').pop()!;
 		// An unresolvable target gets a bare link — never an alias derived from
 		// its filename, which would read as a title the task doesn't have.
 		const name = resolveName(clean);
 		// Single-quoted, so an apostrophe in the name or path must be doubled —
 		// a bare one ends the scalar and the whole frontmatter stops parsing.
-		return singleQuoted(name ? `[[${clean}|${name}]]` : `[[${clean}]]`);
+		return singleQuoted(name ? `[[${leaf}|${name}]]` : `[[${leaf}]]`);
 	};
 	switch (kind) {
 		case 'recordType': return String(value);

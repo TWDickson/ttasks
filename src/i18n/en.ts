@@ -79,6 +79,8 @@ export const en = {
 		/** `blocked_reason`, shown for the blocked and hold statuses. */
 		reasonLabel: 'Reason',
 		/** Under the projected schedule, when the chain can't meet the due date. */
+		projectedNote: 'worked out from today, dependencies and estimate',
+		projectedTentative: 'tentative: if the parked work were picked up today',
 		atRiskNote: 'earliest finish {date}, after the due date',
 	},
 	/** Guided catch-up (design decided 2026-12-09). Decisions are staged until Apply. */
@@ -110,7 +112,7 @@ export const en = {
 		empty: 'Nothing to catch up on.',
 		reason: {
 			due: 'Due {date}',
-			projected: 'Projected {date}',
+			projected: 'Planned to finish {date}',
 			late: '{days} days late',
 			lateOne: '1 day late',
 			stale: 'In progress for {days} days. Still in progress?',
@@ -120,7 +122,9 @@ export const en = {
 		},
 		alreadyDone: 'Already finished?',
 		markDone: 'Mark done',
-		newDate: 'New due date',
+		newDate: 'New date',
+		/** Under the date buttons, when a task on offer has no due date to move. */
+		startNote: 'Work with no due date that hasn’t started gets this as its start date (not before), so due dates stay real deadlines.',
 		tomorrow: 'Tomorrow',
 		nextMonday: 'Next Monday',
 		inTwoWeeks: 'In 2 weeks',
@@ -142,6 +146,8 @@ export const en = {
 		decision: {
 			done: 'Done',
 			due: 'Due {date}',
+			start: 'Not before {date}',
+			date: 'New date {date}',
 			clear: 'Date cleared',
 			skip: 'Skipped',
 		},
@@ -149,6 +155,25 @@ export const en = {
 			applied: 'TTasks: caught up {count} tasks',
 			failed: 'TTasks: {count} changes couldn’t be saved',
 		},
+	},
+	query: {
+		field: {
+			/** Complete, or in the cancelled status. */
+			isClosed: 'Is closed (done or cancelled)',
+		},
+	},
+	settings: {
+		cancelledStatus: {
+			name: 'Cancelled status',
+			desc: 'Tasks with this status are closed without being done: hidden by default, never due, and not holding up what depends on them.',
+			none: '— none —',
+		},
+	},
+	timeline: {
+		note: 'Dates are the earliest finish, worked out from today; they don’t account for how much you can do at once. The Underdefined track has tasks with no estimate, one day each. Faded bars are parked work.',
+		empty: 'No scheduled tasks. Give a task a date, an estimate or a dependency to see it here.',
+		/** Accessible name of a parked task's bar. */
+		tentativeBar: '{name} — {start} to {end} (tentative)',
 	},
 	list: {
 		showMore: 'Show more ({count} left)',
@@ -226,11 +251,13 @@ export const en = {
 	},
 	dates: {
 		/** `~date` badge: a task with no due date, dated by its dependency chain. */
-		projectedTitle: 'Projected finish, inferred from dependency chain',
-		/** Badge on a task whose explicit due date its dependency chain can't meet.
+		projectedTitle: 'Projected finish, worked out from today, its dependencies and estimate',
+		/** The same badge on parked work (Blocked, on Hold, Future, or behind one). */
+		tentativeTitle: 'Tentative: when this would finish if the parked work were picked up today',
+		/** Badge on a task whose explicit due date its chain or estimate can't meet.
 		 *  The task stays listed under its due date (decided 2026-12-08). */
 		atRisk: 'At risk',
-		atRiskTitle: 'At risk: earliest finish {date}. Its dependencies finish too late for the due date.',
+		atRiskTitle: 'At risk: earliest finish {date}, after the due date.',
 	},
 	contextMenu: {
 		/** A new task this one waits on, so it comes before it in the chain. */

@@ -2,10 +2,10 @@
 	// The dependency graph: project swim lanes of task cards joined by dependency
 	// edges, with pan/zoom, a click-pinned chain highlight, and hover `+` buttons
 	// that spawn a blocker or a dependent. Takes callbacks, never the plugin.
+	import { isClosed } from '../../utils/taskClosed';
 	import { onMount, tick } from 'svelte';
 	import type { Readable } from 'svelte/store';
 	import type { Task } from '../../types';
-	import type { CalendarConfig } from '../../store/graph/taskGraphDates';
 	import type { BadgePalette } from '../../utils/badgePalette';
 	import type { ImpedimentBadge } from '../../query/taskImpediment';
 	import { buildTaskGraph, resolveConnectedDependencyPaths, resolveOwningProjectPath, type TaskGraphNode } from '../../store/graph/taskGraph';
@@ -16,7 +16,7 @@
 	import { cardScrollTarget, laneScrollTarget, visibleStageRange, type ScrollBox, type ScrollTarget } from '../../store/graph/graphViewport';
 	import { computeTrace } from '../../store/graph/graphTrace';
 	import { formatDateISO } from '../../store/graph/graphTimeline';
-	import { buildTaskSchedule } from '../../store/taskSchedule';
+	import type { ResolvedTaskDate } from '../../store/taskSchedule';
 	import { formatHumanDate } from '../../utils/dateUtils';
 	import { icon } from '../../utils/icon';
 	import { today } from '../../utils/todayStore';
@@ -35,7 +35,8 @@
 	/** `StatusPolicy.future`: its undated, unlinked tasks share one row per lane. */
 	export let futureStatus: string | null = null;
 	export let activeTaskPath: Readable<string | null>;
-	export let calendarConfig: CalendarConfig;
+	/** The whole store's schedule, for lane order and the projected dates on cards. */
+	export let schedule: Map<string, ResolvedTaskDate>;
 	export let diagnosticsEnabled: boolean;
 	/** GP3: projects hidden from the graph, as persisted. */
 	export let initialHiddenProjects: string[];
@@ -115,7 +116,7 @@
 		const dependencyTasks = visibleScopeTasks.filter((task) => {
 			if (task.type !== 'task') return false;
 			if (connectedDependencyPaths.has(task.path)) return true;
-			if (task.is_complete) return false;
+			if (isClosed(task)) return false;
 			return includeIndependent || !!task.parent_task;
 		});
 		return [...projectRecords, ...dependencyTasks];
@@ -123,14 +124,13 @@
 	$: hiddenIndependentCount = visibleScopeTasks.filter(
 		(task) =>
 			task.type === 'task' &&
-			!task.is_complete &&
+			!isClosed(task) &&
 			!task.parent_task &&
 			!connectedDependencyPaths.has(task.path),
 	).length;
 
-	// Same resolution the layout uses, exposed so undated node cards can show a
-	// projected finish (~date) inferred from the dependency chain.
-	$: schedule = buildTaskSchedule(graphTasks.filter((task) => task.type === 'task'), { allTasks: tasks, calendarConfig });
+	// Undated node cards show a projected finish (~date) from the same schedule
+	// the layout orders by.
 	function projectedEndLabel(path: string, now: string): string | null {
 		const entry = schedule.get(path);
 		return entry ? formatHumanDate(formatDateISO(entry.end), now) : null;
@@ -147,7 +147,7 @@
 		verticalGap: ROW_GAP,
 		padding: GRAPH_PADDING,
 		paddingLeft: GRAPH_PADDING_LEFT,
-		calendarConfig,
+		schedule,
 		futureStatus,
 	});
 	// User zoom multiplies the fit-to-width base scale; Ctrl/Cmd+wheel, toolbar
@@ -932,6 +932,7 @@
 							impediment={impedimentBadges.get(node.path)}
 							today={$today}
 							projectedEnd={projectedEndLabel(node.path, $today)}
+							tentative={schedule.get(node.path)?.tentative ?? false}
 							atRiskFinish={node.task.is_complete ? null : atRiskLabel(node.path, $today)}
 							active={$activeTaskPath === node.path}
 							ready={highlightReady && isReadyNode(node)}

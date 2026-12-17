@@ -176,7 +176,7 @@ describe('buildTaskJsonDocument — ai mode', () => {
 	it('warns that a notes value replaces the whole body, and no longer claims notes are ignored', () => {
 		expect(AI_IMPORT_META.notes).toContain('REPLACES');
 		expect(AI_IMPORT_META.ignoredOnImport).toEqual([
-			'blocks', 'impeded', 'impeded_by', 'in_cycle', 'scheduled_start', 'scheduled_end',
+			'blocks', 'impeded', 'impeded_by', 'in_cycle', 'scheduled_start', 'scheduled_end', 'projected', 'tentative',
 		]);
 	});
 

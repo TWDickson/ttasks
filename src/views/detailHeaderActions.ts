@@ -1,4 +1,5 @@
 import type { Task } from '../types';
+import { isClosed } from '../utils/taskClosed';
 
 /**
  * Pure decision logic for the detail leaf's native header actions (P6/N1).
@@ -12,12 +13,12 @@ export interface DetailHeaderActionState {
 }
 
 export function resolveDetailHeaderActions(
-	task: Pick<Task, 'is_complete'> | null,
+	task: Pick<Task, 'is_complete' | 'is_cancelled'> | null,
 ): DetailHeaderActionState {
 	if (!task) {
 		return { hidden: true, completeIcon: 'check', completeLabel: 'Mark complete' };
 	}
-	return task.is_complete
+	return isClosed(task)
 		? { hidden: false, completeIcon: 'undo-2', completeLabel: 'Reopen task' }
 		: { hidden: false, completeIcon: 'check', completeLabel: 'Mark complete' };
 }

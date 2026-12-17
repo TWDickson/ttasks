@@ -76,6 +76,7 @@ import type { ExternalTask } from './integration/types';
 import { AUTO_ARCHIVE_CHECK_INTERVAL_MS, METADATA_CACHE_TIMEOUT_MS, PRIORITIES } from './constants';
 import type { ExtendedWorkspace, HoverLinkPayload, SidedockWithSize } from './types/obsidianExtended';
 import type { SettingsHost } from './types/settingsHost';
+import { isClosed } from './utils/taskClosed';
 
 export type BoardViewMode = string;
 
@@ -919,7 +920,9 @@ export default class TTasksPlugin extends Plugin implements BoardHost, DetailHos
 		const holidayCalendar = splitHolidayCalendar(this.settings.holidays);
 		return {
 			allTasks: get(this.taskStore.tasks),
+			today: localDateString(),
 			statuses: {
+				startStatus: this.statusPolicy.start,
 				blockStatus: this.statusPolicy.block,
 				holdStatus: this.statusPolicy.hold,
 				futureStatus: this.statusPolicy.future,
@@ -933,12 +936,14 @@ export default class TTasksPlugin extends Plugin implements BoardHost, DetailHos
 	}
 
 	/**
-	 * The dependency-chain schedule for the whole store, with the configured
-	 * working calendar. Memoized on the task array, so callers can ask freely.
+	 * The schedule for the whole store: the one every view, count and command
+	 * reads. Memoized on the task array, the date and the settings it depends on,
+	 * so callers can ask freely. `tasks` is a preview of the whole store, never a
+	 * filtered list.
 	 */
 	taskSchedule(tasks?: Task[]): Map<string, ResolvedTaskDate> {
-		const { allTasks, calendarConfig } = this.taskDerivedStateContext();
-		return buildTaskSchedule(tasks ?? allTasks, { calendarConfig });
+		const context = this.taskDerivedStateContext();
+		return buildTaskSchedule(tasks ?? context.allTasks, context);
 	}
 
 	/** A snapshot of the store for one `obsidian ttasks:*` invocation (CliHost). */
@@ -961,6 +966,7 @@ export default class TTasksPlugin extends Plugin implements BoardHost, DetailHos
 				block: this.statusPolicy.block,
 				hold: this.statusPolicy.hold,
 				future: this.statusPolicy.future,
+				cancelled: this.statusPolicy.cancelled,
 			},
 			...this.cliFolderNotes(),
 		};
@@ -1375,7 +1381,7 @@ export default class TTasksPlugin extends Plugin implements BoardHost, DetailHos
 	 * archived tasks never reach the store, so no extra filtering is needed.
 	 */
 	openJumpToTask(initialQuery?: string): void {
-		const tasks = get(this.taskStore.tasks).filter((task) => !task.is_complete);
+		const tasks = get(this.taskStore.tasks).filter((task) => !isClosed(task));
 		if (tasks.length === 0) {
 			new Notice('TTasks: no open tasks to jump to.');
 			return;

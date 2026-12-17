@@ -34,7 +34,7 @@ describe('applyBuiltinCompletedVisibility', () => {
 		);
 
 		expect(query.filter.conditions).toEqual([
-			{ field: 'is_complete', operator: 'is', value: false },
+			{ field: 'is_closed', operator: 'is', value: false },
 		]);
 	});
 
@@ -46,7 +46,7 @@ describe('applyBuiltinCompletedVisibility', () => {
 				filter: {
 					logic: 'and',
 					conditions: [
-						{ field: 'is_complete', operator: 'is', value: false },
+						{ field: 'is_closed', operator: 'is', value: false },
 						{ field: 'status', operator: 'is', value: 'Blocked' },
 					],
 				},
@@ -69,7 +69,7 @@ describe('applyBuiltinCompletedVisibility', () => {
 			{ id: 'logbook', source: 'builtin' },
 			{
 				...BASE_QUERY,
-				filter: { logic: 'and', conditions: [{ field: 'is_complete', operator: 'is', value: true }] },
+				filter: { logic: 'and', conditions: [{ field: 'is_closed', operator: 'is', value: true }] },
 			},
 			false,
 		);
@@ -81,7 +81,7 @@ describe('applyBuiltinCompletedVisibility', () => {
 
 		expect(customQuery).toEqual(BASE_QUERY);
 		expect(logbookQuery.filter.conditions).toEqual([
-			{ field: 'is_complete', operator: 'is', value: true },
+			{ field: 'is_closed', operator: 'is', value: true },
 		]);
 		expect(kanbanQuery).toEqual(BASE_QUERY);
 	});

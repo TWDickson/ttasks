@@ -196,6 +196,7 @@ describe('ArchiveService.restoreTask', () => {
 		expect(plugin.taskStore.update).toHaveBeenCalledWith(destPath, {
 			status: 'Active',
 			is_complete: false,
+			is_cancelled: false,
 			completed: null,
 			blocked_reason: '',
 		});

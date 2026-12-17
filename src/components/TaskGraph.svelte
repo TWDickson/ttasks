@@ -3,6 +3,7 @@
 	// callbacks for the two mode components: DependencyGraph (`dependency`) and
 	// TimelineOverview (`overview`, the Timeline view). It sees the plugin only
 	// through `GraphHost` (AR-8), so the rig's mock is type-checked against it.
+	import { today } from '../utils/todayStore';
 	import type { Readable, Writable } from 'svelte/store';
 	import type { Task } from '../types';
 	import type { TaskGroup } from '../query/types';
@@ -84,6 +85,10 @@
 		areaWorkweek: host.settings.areaWorkweek,
 	};
 
+	// The one schedule, from the whole store: filtering the graph hides cards, it
+	// doesn't move dates.
+	$: schedule = (void $today, host.taskSchedule($allTasks));
+
 	function showHoverPreview(event: MouseEvent, task: Task): void {
 		host.triggerTaskHoverPreview(task.path, event);
 	}
@@ -144,7 +149,7 @@
 			{impedimentBadges}
 			futureStatus={host.statusPolicy.future}
 			{activeTaskPath}
-			{calendarConfig}
+			{schedule}
 			diagnosticsEnabled={host.settings.graphDiagnosticsEnabled}
 			initialHiddenProjects={host.settings.graphHiddenProjects ?? []}
 			onHiddenProjectsChange={(paths) => void host.updateSettings({ graphHiddenProjects: paths })}
@@ -161,6 +166,7 @@
 			{tasks}
 			{palette}
 			{activeTaskPath}
+			{schedule}
 			{calendarConfig}
 			showCompleted={host.settings.overviewGraphShowCompleted}
 			grouping={host.settings.overviewGraphGrouping}

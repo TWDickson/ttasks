@@ -77,7 +77,9 @@ export const GRAPH_RULE =
  */
 export const DERIVED_RULE =
 	'ALREADY WORKED OUT: "impeded"/"impeded_by" say an entry is stuck behind something upstream and what ' +
-	'has to clear. "scheduled_start"/"scheduled_end" are the dates its dependency chain implies. ' +
+	'has to clear. "scheduled_start"/"scheduled_end" are worked out from today, the chain and ' +
+	'the estimates: the earliest finish. "projected" = nobody set that date, so it is never overdue. ' +
+	'"tentative" = something is parked; the dates assume it is picked up today. ' +
 	'"in_cycle" means it sits in a dependency loop and cannot be scheduled. Absent = does not apply. ' +
 	'Read these instead of working them out yourself, and never send them back.';
 
@@ -95,17 +97,16 @@ export const IMPEDIMENT_RULE =
 /**
  * Why blank dates are normal. Without this a model reads `due_date: null` as
  * missing data and fills it in, which is actively harmful: an invented due date
- * overrides the schedule TTasks computes from the chain and pins everything
- * downstream of it. The schedule itself now travels as `scheduled_start`/
- * `scheduled_end`, so this no longer has to describe `resolveTaskDates` — only
+ * pushes back the schedule TTasks computes for everything downstream of it.
+ * The schedule itself now travels as `scheduled_start`/`scheduled_end`, so this no longer has to describe `resolveTaskDates` — only
  * to stop the model treating a blank as a gap.
  */
 export const DATES_RULE =
 	'DATES: most entries have no dates on purpose, and a blank "start_date"/"due_date" is NOT missing ' +
 	'data — "scheduled_start"/"scheduled_end" already say when the chain puts the work. Do not fill ' +
 	'blank dates in, and do not report them as a problem. To make something take longer, set ' +
-	'"estimated_days". Set "due_date" ONLY for a real external deadline — it overrides the computed ' +
-	'schedule and pins everything downstream of it.';
+	'"estimated_days". Set "due_date" ONLY for a real external deadline — everything ' +
+	'downstream waits for it. "start_date" means not before.';
 
 /** Told to the model when the data block is TOON rather than JSON. */
 const TOON_FORMAT_RULE =

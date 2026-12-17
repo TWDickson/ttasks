@@ -15,7 +15,7 @@ describe('board view behavior integration', () => {
 		const visible = buildBoardQuery(active, active.renderer, true);
 
 		expect(hidden.filter.conditions).toEqual([
-			{ field: 'is_complete', operator: 'is', value: false },
+			{ field: 'is_closed', operator: 'is', value: false },
 		]);
 		expect(visible.filter.conditions).toEqual([]);
 	});
@@ -30,10 +30,10 @@ describe('board view behavior integration', () => {
 		const visible = buildBoardQuery(logbook, logbook.renderer, true);
 
 		expect(hidden.filter.conditions).toEqual([
-			{ field: 'is_complete', operator: 'is', value: true },
+			{ field: 'is_closed', operator: 'is', value: true },
 		]);
 		expect(visible.filter.conditions).toEqual([
-			{ field: 'is_complete', operator: 'is', value: true },
+			{ field: 'is_closed', operator: 'is', value: true },
 		]);
 	});
 

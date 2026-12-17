@@ -18,6 +18,7 @@ import { renderRemindersSettingsSection } from './remindersSettingsSection';
 import { renderSharePreambleSettingsSection } from './sharePreambleSettingsSection';
 import { renderViewsSettingsSection } from './viewsSettingsSection';
 import { renderWorkingCalendarSettingsSection } from './workingCalendarSettingsSection';
+import { t } from '../i18n';
 
 
 export class TTasksSettingTab extends PluginSettingTab {
@@ -145,6 +146,21 @@ export class TTasksSettingTab extends PluginSettingTab {
 				dd.onChange(async (v) => {
 					this.plugin.settings.futureStatus = v;
 					await this.plugin.saveSettings();
+				});
+			});
+
+		new Setting(classificationEl)
+			.setName(t('settings.cancelledStatus.name'))
+			.setDesc(t('settings.cancelledStatus.desc'))
+			.addDropdown(dd => {
+				const { completionStatus, cancelledStatus } = this.plugin.settings;
+				dd.addOption('', t('settings.cancelledStatus.none'));
+				for (const s of statuses) if (s !== completionStatus) dd.addOption(s, s);
+				dd.setValue(statuses.includes(cancelledStatus) ? cancelledStatus : '');
+				dd.onChange(async (v) => {
+					this.plugin.settings.cancelledStatus = v;
+					await this.plugin.saveSettings();
+					await this.plugin.taskStore.load();
 				});
 			});
 

@@ -30,7 +30,7 @@ const BUILTIN_TASK_VIEWS: RegisteredTaskViewDefinition[] = [
 			filter: {
 				logic: 'and',
 				conditions: [
-					{ field: 'is_complete', operator: 'is', value: false },
+					{ field: 'is_closed', operator: 'is', value: false },
 				],
 			},
 			sort: [],
@@ -49,7 +49,7 @@ const BUILTIN_TASK_VIEWS: RegisteredTaskViewDefinition[] = [
 				logic: 'and',
 				conditions: [
 					{ field: 'is_inbox', operator: 'is', value: true },
-					{ field: 'is_complete', operator: 'is', value: false },
+					{ field: 'is_closed', operator: 'is', value: false },
 				],
 			},
 			sort: [
@@ -73,7 +73,7 @@ const BUILTIN_TASK_VIEWS: RegisteredTaskViewDefinition[] = [
 			filter: {
 				logic: 'and',
 				conditions: [
-					{ field: 'is_complete', operator: 'is', value: false },
+					{ field: 'is_closed', operator: 'is', value: false },
 				],
 			},
 			sort: [],
@@ -92,7 +92,7 @@ const BUILTIN_TASK_VIEWS: RegisteredTaskViewDefinition[] = [
 				logic: 'and',
 				conditions: [
 					{ field: 'status', operator: 'is', value: 'Blocked' },
-					{ field: 'is_complete', operator: 'is', value: false },
+					{ field: 'is_closed', operator: 'is', value: false },
 				],
 			},
 			sort: [
@@ -130,7 +130,7 @@ const BUILTIN_TASK_VIEWS: RegisteredTaskViewDefinition[] = [
 				logic: 'and',
 				conditions: [
 					{ field: 'type', operator: 'is', value: 'task' },
-					{ field: 'is_complete', operator: 'is', value: false },
+					{ field: 'is_closed', operator: 'is', value: false },
 				],
 			},
 			sort: [
@@ -177,7 +177,7 @@ const BUILTIN_TASK_VIEWS: RegisteredTaskViewDefinition[] = [
 			filter: {
 				logic: 'and',
 				conditions: [
-					{ field: 'is_complete', operator: 'is', value: true },
+					{ field: 'is_closed', operator: 'is', value: true },
 				],
 			},
 			sort: [

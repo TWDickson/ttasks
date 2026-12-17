@@ -774,7 +774,7 @@ describe('applyQuery', () => {
 			group: { kind: 'date_buckets', field: 'due_date', preset: 'agenda' },
 		};
 		const schedule = new Map<string, ResolvedTaskDate>([
-			['Tasks/inferred.md', { start: new Date('2026-04-29T00:00:00'), end: new Date('2026-04-29T00:00:00'), isInferred: true }],
+			['Tasks/inferred.md', { start: new Date('2026-04-29T00:00:00'), end: new Date('2026-04-29T00:00:00'), isInferred: true, tentative: false }],
 		]);
 
 		const groups = applyQuery(tasks, query, schedule);
@@ -795,7 +795,7 @@ describe('applyQuery', () => {
 			group: { kind: 'date_buckets', field: 'due_date', preset: 'agenda' },
 		};
 		const schedule = new Map<string, ResolvedTaskDate>([
-			['Tasks/inferred.md', { start: new Date('2026-05-01T00:00:00'), end: new Date('2026-05-01T00:00:00'), isInferred: true }],
+			['Tasks/inferred.md', { start: new Date('2026-05-01T00:00:00'), end: new Date('2026-05-01T00:00:00'), isInferred: true, tentative: false }],
 		]);
 
 		const groups = applyQuery(tasks, query, schedule);

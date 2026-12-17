@@ -3,6 +3,8 @@ import type { Task } from '../types';
 import { buildTaskSchedule, effectiveDueDate, resolveAtRiskFinish, resolveProjectedSchedule, resolveInferredDueDate } from './taskSchedule';
 import type { ResolvedTaskDate } from './graph/taskGraphDates';
 
+const TODAY = '2026-04-01';
+
 function makeTask(overrides: Partial<Task> & Pick<Task, 'path' | 'name'>): Task {
 	return {
 		id: overrides.path.slice(0, 6),
@@ -38,49 +40,52 @@ function resolvedDate(start: string, end: string, isInferred: boolean): Resolved
 		start: new Date(`${start}T00:00:00`),
 		end: new Date(`${end}T00:00:00`),
 		isInferred,
+		tentative: false,
 	};
 }
 
 describe('buildTaskSchedule', () => {
 	it('memoizes on the tasks array identity', () => {
 		const tasks = [makeTask({ path: 'Tasks/a.md', name: 'A', due_date: '2026-04-05' })];
-		const first = buildTaskSchedule(tasks);
-		const second = buildTaskSchedule(tasks);
+		const first = buildTaskSchedule(tasks, { today: TODAY });
+		const second = buildTaskSchedule(tasks, { today: TODAY });
 		expect(second).toBe(first);
 	});
 
 	it('recomputes for a new array identity', () => {
 		const a = [makeTask({ path: 'Tasks/a.md', name: 'A', due_date: '2026-04-05' })];
 		const b = [makeTask({ path: 'Tasks/a.md', name: 'A', due_date: '2026-04-05' })];
-		expect(buildTaskSchedule(b)).not.toBe(buildTaskSchedule(a));
+		expect(buildTaskSchedule(b, { today: TODAY })).not.toBe(buildTaskSchedule(a, { today: TODAY }));
 	});
 
-	it('does not cache when allTasks options are passed', () => {
-		const tasks = [makeTask({ path: 'Tasks/a.md', name: 'A', due_date: '2026-04-05' })];
-		const withOptions = buildTaskSchedule(tasks, { allTasks: tasks });
-		const cached = buildTaskSchedule(tasks);
-		expect(withOptions).not.toBe(cached);
+	it('recomputes when the day or the status names change', () => {
+		const tasks = [makeTask({ path: 'Tasks/a.md', name: 'A', estimated_days: 1 })];
+		const statuses = { startStatus: 'In Progress', blockStatus: 'Blocked', holdStatus: 'Hold', futureStatus: 'Future' };
+		const first = buildTaskSchedule(tasks, { today: TODAY, statuses });
+		expect(buildTaskSchedule(tasks, { today: TODAY, statuses: { ...statuses } })).toBe(first);
+		expect(buildTaskSchedule(tasks, { today: TODAY, statuses: { ...statuses, futureStatus: null } })).not.toBe(first);
+		expect(buildTaskSchedule(tasks, { today: '2026-04-02', statuses })).not.toBe(first);
 	});
 
 	it('reuses the cache for the same calendar-config signature', () => {
 		const tasks = [makeTask({ path: 'Tasks/a.md', name: 'A', due_date: '2026-04-05' })];
 		const config = { holidays: ['2026-04-06'], areaWorkweek: { Work: true } };
-		const first = buildTaskSchedule(tasks, { calendarConfig: config });
-		const second = buildTaskSchedule(tasks, { calendarConfig: { holidays: ['2026-04-06'], areaWorkweek: { Work: true } } });
+		const first = buildTaskSchedule(tasks, { today: TODAY, calendarConfig: config });
+		const second = buildTaskSchedule(tasks, { today: TODAY, calendarConfig: { holidays: ['2026-04-06'], areaWorkweek: { Work: true } } });
 		expect(second).toBe(first);
 	});
 
 	it('invalidates the cache when the calendar config changes', () => {
 		const tasks = [makeTask({ path: 'Tasks/a.md', name: 'A', due_date: '2026-04-05' })];
-		const first = buildTaskSchedule(tasks, { calendarConfig: { holidays: [], areaWorkweek: {} } });
-		const second = buildTaskSchedule(tasks, { calendarConfig: { holidays: ['2026-04-06'], areaWorkweek: {} } });
+		const first = buildTaskSchedule(tasks, { today: TODAY, calendarConfig: { holidays: [], areaWorkweek: {} } });
+		const second = buildTaskSchedule(tasks, { today: TODAY, calendarConfig: { holidays: ['2026-04-06'], areaWorkweek: {} } });
 		expect(second).not.toBe(first);
 	});
 
 	it('invalidates the cache when recurring holidays change', () => {
 		const tasks = [makeTask({ path: 'Tasks/a.md', name: 'A', due_date: '2026-04-05' })];
-		const first = buildTaskSchedule(tasks, { calendarConfig: { holidays: [], recurringHolidays: [], areaWorkweek: {} } });
-		const second = buildTaskSchedule(tasks, { calendarConfig: { holidays: [], recurringHolidays: ['04-06'], areaWorkweek: {} } });
+		const first = buildTaskSchedule(tasks, { today: TODAY, calendarConfig: { holidays: [], recurringHolidays: [], areaWorkweek: {} } });
+		const second = buildTaskSchedule(tasks, { today: TODAY, calendarConfig: { holidays: [], recurringHolidays: ['04-06'], areaWorkweek: {} } });
 		expect(second).not.toBe(first);
 	});
 
@@ -89,7 +94,7 @@ describe('buildTaskSchedule', () => {
 			makeTask({ path: 'Tasks/a.md', name: 'A', start_date: '2026-04-01', due_date: '2026-04-03' }),
 			makeTask({ path: 'Tasks/b.md', name: 'B', depends_on: ['Tasks/a'], estimated_days: 2 }),
 		];
-		const schedule = buildTaskSchedule(tasks);
+		const schedule = buildTaskSchedule(tasks, { today: TODAY });
 		expect(schedule.has('Tasks/b.md')).toBe(true);
 		expect(schedule.get('Tasks/b.md')?.isInferred).toBe(true);
 	});
@@ -140,7 +145,7 @@ describe('At risk: the chain finishes after an explicit due date', () => {
 	it('records the earliest finish, keeps the due date, and schedules dependents from it', () => {
 		const b = makeTask({ path: 'Tasks/b.md', name: 'B', depends_on: ['Tasks/a'], due_date: '2026-04-11', estimated_days: 3 });
 		const c = makeTask({ path: 'Tasks/c.md', name: 'C', depends_on: ['Tasks/b'] });
-		const schedule = buildTaskSchedule([a, b, c]);
+		const schedule = buildTaskSchedule([a, b, c], { today: TODAY });
 		expect(resolveAtRiskFinish(b, schedule.get(b.path))).toBe('2026-04-13');
 		// Listed under its own due date…
 		expect(effectiveDueDate(b, schedule.get(b.path))).toBe('2026-04-11');
@@ -150,22 +155,25 @@ describe('At risk: the chain finishes after an explicit due date', () => {
 
 	it('is not at risk when the work fits before the due date', () => {
 		const b = makeTask({ path: 'Tasks/b.md', name: 'B', depends_on: ['Tasks/a'], due_date: '2026-04-15', estimated_days: 3 });
-		const schedule = buildTaskSchedule([a, b]);
+		const schedule = buildTaskSchedule([a, b], { today: TODAY });
 		expect(resolveAtRiskFinish(b, schedule.get(b.path))).toBeNull();
 		expect(schedule.get(b.path)?.end).toEqual(new Date('2026-04-15T00:00:00'));
 	});
 
-	it('is not at risk when the start is explicit, or with no dependencies', () => {
-		const pinned = makeTask({ path: 'Tasks/b.md', name: 'B', depends_on: ['Tasks/a'], start_date: '2026-04-01', due_date: '2026-04-02', estimated_days: 5 });
+	it('counts the estimate and an explicit start too, with no dependency involved', () => {
+		const pinned = makeTask({ path: 'Tasks/b.md', name: 'B', start_date: '2026-04-08', due_date: '2026-04-09', estimated_days: 5 });
 		const lone = makeTask({ path: 'Tasks/d.md', name: 'D', due_date: '2026-04-02', estimated_days: 5 });
-		const schedule = buildTaskSchedule([a, pinned, lone]);
-		expect(resolveAtRiskFinish(pinned, schedule.get(pinned.path))).toBeNull();
-		expect(resolveAtRiskFinish(lone, schedule.get(lone.path))).toBeNull();
+		const unsized = makeTask({ path: 'Tasks/e.md', name: 'E', due_date: '2026-03-20' });
+		const schedule = buildTaskSchedule([pinned, lone, unsized], { today: TODAY });
+		expect(resolveAtRiskFinish(pinned, schedule.get(pinned.path))).toBe('2026-04-12');
+		expect(resolveAtRiskFinish(lone, schedule.get(lone.path))).toBe('2026-04-05');
+		// Already late with nothing in its way: overdue, not at risk.
+		expect(resolveAtRiskFinish(unsized, schedule.get(unsized.path))).toBeNull();
 	});
 
 	it('is never at risk once complete', () => {
 		const b = makeTask({ path: 'Tasks/b.md', name: 'B', depends_on: ['Tasks/a'], due_date: '2026-04-05', is_complete: true, completed: '2026-04-12' });
-		const schedule = buildTaskSchedule([a, b]);
+		const schedule = buildTaskSchedule([a, b], { today: TODAY });
 		expect(resolveAtRiskFinish(b, schedule.get(b.path))).toBeNull();
 	});
 });

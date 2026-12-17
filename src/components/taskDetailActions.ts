@@ -1,5 +1,6 @@
 import type { Task, TaskStatus } from '../types';
 import { runArchiveAndClear } from '../integration/taskActionPorts';
+import { isClosed } from '../utils/taskClosed';
 
 export interface MarkCompleteFlowDeps {
 	task: Task;
@@ -47,7 +48,7 @@ export interface ArchiveFlowDeps {
 
 export async function runArchiveFlow(deps: ArchiveFlowDeps): Promise<void> {
 	const { task, archiveTask, setActiveTaskPath } = deps;
-	if (!task.is_complete) return;
+	if (!isClosed(task)) return;
 	await runArchiveAndClear(task.path, {
 		archiveTask,
 		setActiveTaskPath,

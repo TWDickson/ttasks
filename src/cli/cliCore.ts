@@ -10,6 +10,7 @@ import { buildTaskJsonDocument, type ExportedTask, type NotesPolicy, type TaskJs
 import type { DerivedStateContext } from '../integration/taskDerivedState';
 import type { SharePreamblePreset } from '../integration/sharePreamble';
 import { weekdayOfLocal, type WeekStart } from '../utils/dateUtils';
+import { isClosed } from '../utils/taskClosed';
 
 /** What the CLI hands a handler: `key=value` pairs, and `'true'` for a bare flag. */
 export type CliParams = Readonly<Record<string, string>>;
@@ -23,7 +24,7 @@ export interface CliContext {
 	validValues: TaskJsonValidValues;
 	/** For the derived fields; its `allTasks` is the whole store. */
 	derivedContext: DerivedStateContext;
-	/** Dependency-chain dates, so `due=` sees an inferred due date like the board does. */
+	/** The board's schedule, so `due-date=` sees projected dates the way it does. */
 	schedule: Map<string, ResolvedTaskDate>;
 	/** Local calendar date, YYYY-MM-DD. */
 	today: string;
@@ -36,7 +37,7 @@ export interface CliContext {
 	 * `plugin.statusPolicy`'s resolved pointers. `hold` / `future` are null in a
 	 * vault without them; both (and `block`) impede everything downstream.
 	 */
-	statusPolicy: { initial: string; completion: string; start: string; block: string; hold: string | null; future: string | null };
+	statusPolicy: { initial: string; completion: string; start: string; block: string; hold: string | null; future: string | null; cancelled: string | null };
 	/**
 	 * Every note directly in the tasks folder, as the metadata cache reads it:
 	 * the store's tasks plus any it refuses (old keys, no name). For `ttasks:lint`.
@@ -321,7 +322,7 @@ export function textLine(task: ExportedTask): string {
 	const extras = [
 		task.area,
 		task.due_date ? `due ${task.due_date}${task.due_time ? ` ${task.due_time}` : ''}`
-			: task.scheduled_end ? `scheduled ${task.scheduled_end}` : null,
+			: task.scheduled_end ? `projected ${task.scheduled_end}${task.tentative ? ' (tentative)' : ''}` : null,
 		task.parent ? `in ${task.parent}` : null,
 		task.impeded ? `impeded (${task.impeded})` : null,
 	].filter(Boolean);
@@ -330,7 +331,7 @@ export function textLine(task: ExportedTask): string {
 		+ (extras.length ? `  · ${extras.join(' · ')}` : '');
 }
 
-const TSV_COLUMNS = ['ref', 'name', 'type', 'status', 'priority', 'area', 'labels', 'parent', 'due_date', 'due_time', 'scheduled_end', 'impeded', 'completed'] as const;
+const TSV_COLUMNS = ['ref', 'name', 'type', 'status', 'priority', 'area', 'labels', 'parent', 'due_date', 'due_time', 'scheduled_end', 'impeded', 'completed', 'projected', 'tentative'] as const;
 
 function tsvCell(value: unknown): string {
 	if (value === null || value === undefined) return '';
@@ -349,7 +350,7 @@ export const FORMAT_FLAG = (formats: string) => ({ value: `<${formats}>`, descri
 export const SHOW_NOTES_FLAG = (fallback: string) => ({ value: '<none|summary|full>', description: `How much of each note body to include (default ${fallback})` });
 
 /** `completed=` on the read commands: one vocabulary, one default. */
-export const COMPLETED_FLAG = { value: '<exclude|include|only>', description: 'Completed tasks (default exclude)' };
+export const COMPLETED_FLAG = { value: '<exclude|include|only>', description: 'Completed and cancelled tasks (default exclude; only = completed)' };
 
 // ── Previews and impact ───────────────────────────────────────────────────────
 
@@ -390,7 +391,7 @@ export function impactOf(before: CliContext, after: CliContext, changed: Readonl
 	const now = exportAll(after);
 	const entries: ImpactEntry[] = [];
 	for (const task of after.tasks) {
-		if (changed.has(task.path) || task.is_complete) continue;
+		if (changed.has(task.path) || isClosed(task)) continue;
 		const a = was.get(task.path);
 		const b = now.get(task.path);
 		if (!a || !b) continue;

@@ -17,6 +17,7 @@ import { AGENDA_BUCKET_ORDER, type AgendaBucketKey } from './agendaBuckets';
 import { filterBySearch } from './hashSearch';
 import { PRIORITIES } from '../constants';
 import { sortReadyFirst } from './taskReadiness';
+import { isClosed } from '../utils/taskClosed';
 
 // ── Date resolution ───────────────────────────────────────────────────────────
 
@@ -78,6 +79,7 @@ function effectiveDueDate(task: Task, schedule?: Map<string, ResolvedTaskDate>):
 
 function getFieldValue(task: Task, field: string, schedule?: Map<string, ResolvedTaskDate>): unknown {
 	if (field === 'due_date') return effectiveDueDate(task, schedule);
+	if (field === 'is_closed') return isClosed(task);
 	return (task as unknown as Record<string, unknown>)[field] ?? null;
 }
 
@@ -289,8 +291,8 @@ function classifyAgendaBucketByDate(
  * already-overdue task keeps that more urgent signal instead.
  *
  * `schedule`, when given, lets a task with no explicit due date bucket by its
- * dependency-chain-inferred finish instead of always falling to "No Date" —
- * the same date the row's own `~date` badge is already showing.
+ * projected finish instead of always falling to "No Date". Parked work stays
+ * there (see `effectiveDueDate`).
  */
 function classifyAgendaBucket(
 	task: Task,
@@ -350,7 +352,8 @@ function classifyLogbookBucket(completedDate: string | null, current: string): s
 function applyLogbookDateBuckets(tasks: Task[], ctx: QueryContext): TaskGroup[] {
 	const map = new Map<string, Task[]>();
 	for (const task of tasks) {
-		const key = classifyLogbookBucket(task.completed, ctx.today);
+		// Cancelled work has no completion date; it closed when its status changed.
+		const key = classifyLogbookBucket(task.completed ?? (task.is_cancelled ? task.status_changed : null), ctx.today);
 		const bucket = map.get(key);
 		if (bucket) bucket.push(task);
 		else map.set(key, [task]);

@@ -28,7 +28,8 @@ import {
 	type ImpedimentStatuses,
 } from '../query/taskImpediment';
 import { buildTaskSchedule, resolveProjectedSchedule } from '../store/taskSchedule';
-import { detectDependencyCyclePaths, type CalendarConfig } from '../store/graph/taskGraphDates';
+import { detectDependencyCyclePaths, type CalendarConfig, type ScheduleStatuses } from '../store/graph/taskGraphDates';
+import { isClosed } from '../utils/taskClosed';
 
 /**
  * The derived fields for one task. Every key is optional and absent when it adds
@@ -47,6 +48,10 @@ export interface DerivedTaskState {
 	scheduled_start?: string;
 	/** Projected finish from the chain plus `estimated_days`. */
 	scheduled_end?: string;
+	/** `scheduled_end` is an estimate from today, not a date anyone set. */
+	projected?: boolean;
+	/** The schedule assumes parked work is unparked today (`ResolvedTaskDate.tentative`). */
+	tentative?: boolean;
 }
 
 export interface DerivedStateContext {
@@ -60,8 +65,10 @@ export interface DerivedStateContext {
 	 * workable — silently, and only for filtered exports.
 	 */
 	allTasks: Task[];
-	/** Configured Blocked/Hold names, from `plugin.statusPolicy`. */
-	statuses: ImpedimentStatuses;
+	/** Local calendar date the schedule is projected from. */
+	today: string;
+	/** Configured Blocked/Hold/Future and started names, from `plugin.statusPolicy`. */
+	statuses: ImpedimentStatuses & ScheduleStatuses;
 	/** Holidays + per-area workweek, so projected dates match what the app shows. */
 	calendarConfig?: CalendarConfig;
 }
@@ -71,10 +78,10 @@ export interface DerivedStateContext {
  * absent rather than present-and-empty, so a caller can use a plain `.get()`.
  */
 export function computeDerivedTaskState(context: DerivedStateContext): Map<string, DerivedTaskState> {
-	const { allTasks, statuses, calendarConfig } = context;
+	const { allTasks, statuses } = context;
 
 	const impediments = computeImpediments(allTasks, statuses);
-	const schedule = buildTaskSchedule(allTasks, calendarConfig ? { calendarConfig } : undefined);
+	const schedule = buildTaskSchedule(allTasks, context);
 	const cyclePaths = detectDependencyCyclePaths(allTasks);
 	const nameByPath = new Map(allTasks.map((task) => [task.path, task.name]));
 
@@ -101,13 +108,16 @@ export function computeDerivedTaskState(context: DerivedStateContext): Map<strin
 
 		// Completed work is history, not a plan — a done task resolves to its own
 		// completion date, which restates `completed` in two more fields.
-		if (!task.is_complete) {
+		if (!isClosed(task)) {
 			// Same predicate the Detail panel uses, so the export and the app agree on
 			// when a projection is worth showing at all.
-			const projected = resolveProjectedSchedule(task, schedule.get(task.path));
+			const resolved = schedule.get(task.path);
+			const projected = resolveProjectedSchedule(task, resolved);
 			if (projected) {
 				state.scheduled_start = projected.start;
 				state.scheduled_end = projected.end;
+				if (!task.due_date) state.projected = true;
+				if (resolved?.tentative) state.tentative = true;
 			}
 		}
 

@@ -47,7 +47,7 @@ export const TOON_LIST_SEPARATOR = ' | ';
 export const TOON_TASK_COLUMNS = [
 	'ref', 'type', 'name', 'area', 'status', 'priority', 'labels', 'parent',
 	'depends_on', 'impeded', 'impeded_by', 'in_cycle',
-	'start_date', 'due_date', 'scheduled_start', 'scheduled_end',
+	'start_date', 'due_date', 'scheduled_start', 'scheduled_end', 'projected', 'tentative',
 	'estimated_days', 'completed',
 	'assigned_to', 'blocked_reason', 'pomodoro_count', 'focused_minutes',
 ] as const;

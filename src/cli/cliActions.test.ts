@@ -50,13 +50,13 @@ function context(tasks: Task[]): CliContext {
 		tasks,
 		views: [],
 		validValues: { statuses: ['Active', 'In Progress', 'Hold', 'Blocked', 'Done'], priorities: ['High', 'Medium', 'Low', 'None'], areas: ['Work', 'Home'], labels: ['action', 'bug'] },
-		derivedContext: { allTasks: tasks, statuses: { blockStatus: 'Blocked', holdStatus: 'Hold', futureStatus: null } },
+		derivedContext: { allTasks: tasks, today: TODAY, statuses: { startStatus: 'In Progress', blockStatus: 'Blocked', holdStatus: 'Hold', futureStatus: null } },
 		schedule: new Map(),
 		today: TODAY,
 		weekStart: 1,
 		now: '2026-11-06T12:00:00.000Z',
 		presets: [],
-		statusPolicy: { initial: 'Active', completion: 'Done', start: 'In Progress', block: 'Blocked', hold: 'Hold', future: null },
+		statusPolicy: { initial: 'Active', completion: 'Done', start: 'In Progress', block: 'Blocked', hold: 'Hold', future: null, cancelled: 'Cancelled' },
 		folderNotes: [],
 		archived: [],
 	};
@@ -384,6 +384,11 @@ describe('ttasks:update fields', () => {
 		expect(result.impact.map((entry: { ref: string }) => entry.ref)).toEqual(['b00001', 'c00001']);
 		expect(result.impact[0].scheduled_end).toEqual({ from: '2026-11-13', to: '2026-11-16' });
 		expect(calls).toEqual([`update ${chainA.path} {"estimated_days":5}`]);
+	});
+
+	it('previews the start date that starting work stamps', async () => {
+		const { out } = await run('ttasks:update', { id: 'b00001', status: 'In Progress', 'dry-run': 'true' }, fakeStore(CHAIN));
+		expect(json(out).tasks[0]).toMatchObject({ status: 'In Progress', start_date: TODAY });
 	});
 
 	it('previews with dry-run and writes nothing', async () => {

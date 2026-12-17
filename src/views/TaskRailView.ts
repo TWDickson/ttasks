@@ -5,6 +5,7 @@ import TaskRail from '../components/TaskRail.svelte';
 import { CreateTaskModal } from '../modals/CreateTaskModal';
 import { getVisibleTaskViews } from './viewRegistry';
 import { addSmartList, openSmartListMenu } from './smartListActions';
+import { isClosed } from '../utils/taskClosed';
 
 export const TASK_RAIL_VIEW_TYPE = 'ttasks-rail';
 
@@ -41,7 +42,7 @@ export class TaskRailView extends ItemView {
 		);
 		const inboxCount = derived(
 			this.plugin.taskStore.tasks,
-			(tasks) => tasks.filter((task) => task.is_inbox && !task.is_complete).length,
+			(tasks) => tasks.filter((task) => task.is_inbox && !isClosed(task)).length,
 		);
 		this.component = new TaskRail({
 			target: this.contentEl,

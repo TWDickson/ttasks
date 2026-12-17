@@ -1,6 +1,6 @@
 import { describe, expect, it } from 'vitest';
 import type { Task } from '../../types';
-import { buildHybridTimeline, buildTaskGraph, findSettledPaths, resolveConnectedDependencyPaths, resolveTaskDates } from './taskGraph';
+import { buildHybridTimeline, buildTaskGraph, findSettledPaths, resolveConnectedDependencyPaths, resolveTaskDates, type HybridTimelineGrouping } from './taskGraph';
 import { detectDependencyCyclePaths } from './taskGraphDates';
 import { countCrossingsByColumnPairs } from './graphCrossingOptimizer';
 
@@ -573,7 +573,7 @@ describe('resolveTaskDates', () => {
 		const tasks = [
 			makeTask({ path: 'Tasks/a.md', name: 'A', start_date: '2026-04-01', due_date: '2026-04-05' }),
 		];
-		const result = resolveTaskDates(tasks);
+		const result = resolveTaskDates(tasks, { today: '2026-04-01' });
 		const a = result.get('Tasks/a.md');
 		expect(a).toBeDefined();
 		expect(a!.start.toISOString().slice(0, 10)).toBe('2026-04-01');
@@ -589,7 +589,7 @@ describe('resolveTaskDates', () => {
 			makeTask({ path: 'Tasks/b.md', name: 'B', depends_on: ['Tasks/a'], estimated_days: 3 }),
 			makeTask({ path: 'Tasks/c.md', name: 'C', depends_on: ['Tasks/b'], estimated_days: 2 }),
 		];
-		const result = resolveTaskDates(tasks);
+		const result = resolveTaskDates(tasks, { today: '2026-04-01' });
 
 		const b = result.get('Tasks/b.md');
 		expect(b).toBeDefined();
@@ -608,7 +608,7 @@ describe('resolveTaskDates', () => {
 		const tasks = [
 			makeTask({ path: 'Tasks/a.md', name: 'A' }), // no dates, no deps
 		];
-		const result = resolveTaskDates(tasks);
+		const result = resolveTaskDates(tasks, { today: '2026-04-01' });
 		expect(result.has('Tasks/a.md')).toBe(false);
 	});
 
@@ -616,7 +616,7 @@ describe('resolveTaskDates', () => {
 		const tasks = [
 			makeTask({ path: 'Tasks/a.md', name: 'A', status: 'Done', is_complete: true, completed: '2026-05-27' }),
 		];
-		const result = resolveTaskDates(tasks);
+		const result = resolveTaskDates(tasks, { today: '2026-04-01' });
 		const a = result.get('Tasks/a.md');
 		expect(a).toBeDefined();
 		expect(a!.start.toISOString().slice(0, 10)).toBe('2026-05-27');
@@ -631,7 +631,7 @@ describe('resolveTaskDates', () => {
 			makeTask({ path: 'Tasks/b.md', name: 'B', depends_on: ['Tasks/a'] }),
 			makeTask({ path: 'Tasks/c.md', name: 'C', depends_on: ['Tasks/b'], estimated_days: 2 }),
 		];
-		const result = resolveTaskDates(tasks);
+		const result = resolveTaskDates(tasks, { today: '2026-04-01' });
 
 		const b = result.get('Tasks/b.md');
 		expect(b).toBeDefined();
@@ -649,7 +649,7 @@ describe('resolveTaskDates', () => {
 		const tasks = [
 			makeTask({ path: 'Tasks/a.md', name: 'A', start_date: '2026-05-20', status: 'Done', is_complete: true, completed: '2026-05-27', estimated_days: 99 }),
 		];
-		const result = resolveTaskDates(tasks);
+		const result = resolveTaskDates(tasks, { today: '2026-04-01' });
 		const a = result.get('Tasks/a.md');
 		expect(a).toBeDefined();
 		expect(a!.start.toISOString().slice(0, 10)).toBe('2026-05-20');
@@ -661,7 +661,7 @@ describe('resolveTaskDates', () => {
 			makeTask({ path: 'Tasks/a.md', name: 'A', depends_on: ['Tasks/b'], due_date: '2026-04-10' }),
 			makeTask({ path: 'Tasks/b.md', name: 'B', depends_on: ['Tasks/a'], estimated_days: 3 }),
 		];
-		const result = resolveTaskDates(tasks);
+		const result = resolveTaskDates(tasks, { today: '2026-04-01' });
 		// A has a due_date so it CAN resolve independently; B depends on A but A→B→A is a cycle
 		// A resolves (deadline-only from due_date); B's dep on A resolves A first,
 		// but A also depends on B so B's in-degree never reaches 0 → excluded
@@ -674,7 +674,7 @@ describe('resolveTaskDates', () => {
 			makeTask({ path: 'Tasks/b.md', name: 'B', due_date: '2026-04-10' }),
 			makeTask({ path: 'Tasks/c.md', name: 'C', depends_on: ['Tasks/a', 'Tasks/b'], estimated_days: 2 }),
 		];
-		const result = resolveTaskDates(tasks);
+		const result = resolveTaskDates(tasks, { today: '2026-04-01' });
 		const c = result.get('Tasks/c.md');
 		expect(c).toBeDefined();
 		// start = day after latest dep end (2026-04-10) = 2026-04-11
@@ -698,7 +698,7 @@ describe('resolveTaskDates', () => {
 			estimated_days: 3,
 		});
 
-		const result = resolveTaskDates([a, b], { allTasks: [project, a, b] });
+		const result = resolveTaskDates([project, a, b], { today: '2026-04-01' });
 		const resolvedB = result.get('Tasks/b.md');
 
 		expect(resolvedB).toBeDefined();
@@ -723,7 +723,7 @@ describe('resolveTaskDates', () => {
 			estimated_days: 2,
 		});
 
-		const result = resolveTaskDates([a, b], { allTasks: [project, a, b] });
+		const result = resolveTaskDates([project, a, b], { today: '2026-04-01' });
 		const resolvedB = result.get('Tasks/b.md');
 
 		expect(resolvedB).toBeDefined();
@@ -747,7 +747,7 @@ describe('resolveTaskDates', () => {
 			estimated_days: 2,
 		});
 
-		const result = resolveTaskDates([task], { allTasks: [project, task] });
+		const result = resolveTaskDates([project, task], { today: '2026-04-01' });
 		const resolvedTask = result.get('Tasks/a.md');
 
 		expect(resolvedTask).toBeDefined();
@@ -766,7 +766,7 @@ describe('resolveTaskDates', () => {
 		});
 
 		const result = resolveTaskDates([task], {
-			allTasks: [task],
+			today: '2026-04-01',
 			calendarConfig: { holidays: ['2026-04-15'], areaWorkweek: { Work: true } },
 		});
 		const resolved = result.get('Tasks/a.md');
@@ -786,7 +786,7 @@ describe('resolveTaskDates', () => {
 		});
 
 		const result = resolveTaskDates([task], {
-			allTasks: [task],
+			today: '2026-04-01',
 			calendarConfig: { holidays: [], areaWorkweek: { Personal: false } },
 		});
 		const resolved = result.get('Tasks/a.md');
@@ -797,13 +797,17 @@ describe('resolveTaskDates', () => {
 	});
 });
 
+/** The timeline of these tasks, scheduled as a whole store. */
+const timelineOf = (tasks: Task[], grouping?: HybridTimelineGrouping) =>
+	buildHybridTimeline(tasks, { grouping, schedule: resolveTaskDates(tasks, { today: '2026-04-01' }) });
+
 describe('buildHybridTimeline', () => {
 	it('extends the timeline range to keep a future-looking window around today', () => {
 		const tasks = [
 			makeTask({ path: 'Tasks/a.md', name: 'A', due_date: '2026-05-05' }),
 		];
 
-		const model = buildHybridTimeline(tasks);
+		const model = timelineOf(tasks);
 		const today = new Date();
 		today.setHours(0, 0, 0, 0);
 		const minPast = new Date(today.getTime());
@@ -823,7 +827,7 @@ describe('buildHybridTimeline', () => {
 			makeTask({ path: 'Tasks/d.md', name: 'D' }),
 		];
 
-		const model = buildHybridTimeline(tasks);
+		const model = timelineOf(tasks);
 
 		expect(model.defined.map((item) => item.path).sort()).toEqual(['Tasks/a.md', 'Tasks/b.md']);
 		expect(model.underdefined.map((item) => item.path)).toEqual(['Tasks/c.md']);
@@ -837,24 +841,33 @@ describe('buildHybridTimeline', () => {
 			makeTask({ path: 'Tasks/open.md', name: 'Open', depends_on: ['Tasks/done'] }),
 		];
 
-		const model = buildHybridTimeline(tasks);
+		const model = timelineOf(tasks);
 
 		expect(model.defined.map((item) => item.path)).toContain('Tasks/done.md');
 		expect(model.links).toHaveLength(1);
 		expect(model.links[0]).toMatchObject({ fromPath: 'Tasks/done.md', toPath: 'Tasks/open.md' });
 	});
 
-	it('does not include underdefined tasks that are not anchored to a resolved dependency', () => {
+	it('puts an undated chain on the Underdefined track from today, and leaves out a task with nothing to place it', () => {
 		const tasks = [
 			makeTask({ path: 'Tasks/a.md', name: 'A' }),
 			makeTask({ path: 'Tasks/b.md', name: 'B', depends_on: ['Tasks/a'] }),
+			makeTask({ path: 'Tasks/c.md', name: 'C' }),
 		];
 
-		const model = buildHybridTimeline(tasks);
+		const model = timelineOf(tasks);
 
 		expect(model.defined).toHaveLength(0);
-		expect(model.underdefined).toHaveLength(0);
-		expect(model.links).toHaveLength(0);
+		expect(model.underdefined.map((item) => item.path)).toEqual(['Tasks/a.md', 'Tasks/b.md']);
+	});
+
+	it('keeps the dates of a task whose dependency is hidden', () => {
+		const done = makeTask({ path: 'Tasks/done.md', name: 'Done', status: 'Done', is_complete: true, completed: '2026-04-20' });
+		const open = makeTask({ path: 'Tasks/open.md', name: 'Open', depends_on: ['Tasks/done'], estimated_days: 2 });
+		const schedule = resolveTaskDates([done, open], { today: '2026-04-01' });
+		const bar = (tasks: Task[]) => buildHybridTimeline(tasks, { schedule }).defined.find((item) => item.path === open.path)!;
+		expect(bar([open]).start).toEqual(bar([done, open]).start);
+		expect(bar([open]).start.toISOString().slice(0, 10)).toBe('2026-04-21');
 	});
 
 	it('keeps underdefined card widths within readability bounds', () => {
@@ -863,7 +876,7 @@ describe('buildHybridTimeline', () => {
 			makeTask({ path: 'Tasks/b.md', name: 'Very long task name that should produce a wider underdefined card', depends_on: ['Tasks/a'] }),
 		];
 
-		const model = buildHybridTimeline(tasks);
+		const model = timelineOf(tasks);
 		expect(model.underdefined).toHaveLength(1);
 		expect(model.underdefined[0].widthPercent).toBeGreaterThanOrEqual(10);
 		expect(model.underdefined[0].widthPercent).toBeLessThanOrEqual(20);
@@ -879,10 +892,7 @@ describe('buildHybridTimeline', () => {
 		const taskB1 = makeTask({ path: 'Tasks/b1.md', name: 'B1', parent_task: 'Tasks/project-b', due_date: '2026-06-05' });
 		const taskOrphan = makeTask({ path: 'Tasks/orphan.md', name: 'Orphan', due_date: '2026-06-15' });
 
-		const model = buildHybridTimeline(
-			[projectA, projectB, taskA1, taskA2, taskB1, taskOrphan],
-			{ grouping: 'project' },
-		);
+		const model = timelineOf([projectA, projectB, taskA1, taskA2, taskB1, taskOrphan], 'project');
 
 		const definedPaths = model.defined.map(i => i.path);
 		expect(definedPaths).toContain('Tasks/a1.md');
@@ -907,7 +917,7 @@ describe('buildHybridTimeline', () => {
 		const project = makeTask({ path: 'Tasks/my-proj.md', name: 'My Project', type: 'project' });
 		const task = makeTask({ path: 'Tasks/t.md', name: 'T', parent_task: 'Tasks/my-proj', due_date: '2026-06-01' });
 
-		const model = buildHybridTimeline([project, task], { grouping: 'project' });
+		const model = timelineOf([project, task], 'project');
 
 		const item = model.defined.find(i => i.path === 'Tasks/t.md')!;
 		expect(item.groupLabel).toBe('My Project');
@@ -919,7 +929,7 @@ describe('buildHybridTimeline', () => {
 		const parentTask = makeTask({ path: 'Tasks/epic.md', name: 'Epic', parent_task: 'Tasks/my-proj', due_date: '2026-06-01' });
 		const childTask = makeTask({ path: 'Tasks/child.md', name: 'Child', parent_task: 'Tasks/epic', due_date: '2026-06-10' });
 
-		const model = buildHybridTimeline([project, parentTask, childTask], { grouping: 'project' });
+		const model = timelineOf([project, parentTask, childTask], 'project');
 
 		const child = model.defined.find(i => i.path === 'Tasks/child.md')!;
 		expect(child.groupLabel).toBe('My Project');
@@ -929,7 +939,7 @@ describe('buildHybridTimeline', () => {
 	it('assigns "No project" label to orphan tasks when grouping=project', () => {
 		const task = makeTask({ path: 'Tasks/t.md', name: 'Orphan', due_date: '2026-06-01' });
 
-		const model = buildHybridTimeline([task], { grouping: 'project' });
+		const model = timelineOf([task], 'project');
 
 		const item = model.defined.find(i => i.path === 'Tasks/t.md')!;
 		expect(item.groupLabel).toBe('No project');
@@ -939,7 +949,7 @@ describe('buildHybridTimeline', () => {
 		const t1 = makeTask({ path: 'Tasks/t1.md', name: 'T1', parent_task: 'Tasks/proj-a', due_date: '2026-06-01' });
 		const t2 = makeTask({ path: 'Tasks/t2.md', name: 'T2', parent_task: 'Tasks/proj-b', due_date: '2026-06-05' });
 
-		const model = buildHybridTimeline([t1, t2], { grouping: 'none' });
+		const model = timelineOf([t1, t2], 'none');
 
 		const keys = new Set(model.defined.map(i => i.groupKey));
 		expect(keys.size).toBe(1);

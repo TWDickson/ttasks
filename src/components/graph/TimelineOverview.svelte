@@ -2,10 +2,12 @@
 	// The timeline: a date axis over two tracks — Defined (dated or inferred
 	// windows) and Underdefined (no-estimate tasks parked after their upstream
 	// work). Opens scrolled to today. Takes callbacks, never the plugin.
+	import { isClosed } from '../../utils/taskClosed';
 	import { onMount } from 'svelte';
 	import type { Readable } from 'svelte/store';
 	import type { Task } from '../../types';
 	import type { BadgePalette } from '../../utils/badgePalette';
+	import type { ResolvedTaskDate } from '../../store/taskSchedule';
 	import type { CalendarConfig } from '../../store/graph/taskGraphDates';
 	import { buildHybridTimeline, type HybridTimelineGrouping } from '../../store/graph/taskGraph';
 	import {
@@ -21,11 +23,15 @@
 	import { groupingLabel } from '../../store/graph/graphPresentation';
 	import { buildTaskRefIndex, resolveTaskRef, taskRefName } from '../../utils/taskRef';
 	import { today } from '../../utils/todayStore';
+	import { t } from '../../i18n';
 	import TimelineTrack from './TimelineTrack.svelte';
 
 	export let tasks: Task[];
 	export let palette: BadgePalette;
 	export let activeTaskPath: Readable<string | null>;
+	/** The whole store's schedule. */
+	export let schedule: Map<string, ResolvedTaskDate>;
+	/** For the weekend and holiday bands. */
 	export let calendarConfig: CalendarConfig;
 	export let showCompleted: boolean;
 	export let grouping: HybridTimelineGrouping;
@@ -53,12 +59,12 @@
 		return ref ? taskRefName(ref) : '';
 	};
 
-	$: visibleTasks = showCompleted ? tasks : tasks.filter((task) => task.type !== 'task' || !task.is_complete);
+	$: visibleTasks = showCompleted ? tasks : tasks.filter((task) => task.type !== 'task' || !isClosed(task));
 	// Re-derived when the date rolls over so the today marker and range padding follow it.
 	$: todayDate = parseIsoDate($today) ?? startOfToday();
-	$: timeline = buildHybridTimeline(visibleTasks, { grouping, calendarConfig, today: todayDate });
+	$: timeline = buildHybridTimeline(visibleTasks, { grouping, schedule, today: todayDate });
 	$: timelineTaskCount = timeline.defined.length + timeline.underdefined.length;
-	$: hiddenCompletedCount = Math.max(0, tasks.filter((task) => task.type === 'task' && task.is_complete).length - visibleTasks.filter((task) => task.type === 'task' && task.is_complete).length);
+	$: hiddenCompletedCount = Math.max(0, tasks.filter((task) => task.type === 'task' && isClosed(task)).length - visibleTasks.filter((task) => task.type === 'task' && isClosed(task)).length);
 	$: spanDays = Math.max(1, diffDays(timeline.rangeStart, timeline.rangeEnd) + 1);
 	$: canvasWidth = Math.max(viewportWidth, Math.round(spanDays * PIXELS_PER_DAY));
 	$: todayPercent = percentAtDate(todayDate, timeline.rangeStart, timeline.rangeEnd);
@@ -164,12 +170,12 @@
 		</button>
 	</div>
 	<p class="tt-graph-note">
-		Defined track shows dated/inferred windows. Underdefined track shows no-estimate tasks that anchor after resolved upstream work. Timeline opens focused around today; drag horizontally for history/future.
+		{t('timeline.note')}
 	</p>
 </div>
 
 {#if timelineTaskCount === 0}
-	<div class="tt-graph-empty">No scheduled tasks. Add a start or due date, or chain tasks with dependencies and estimated durations to see them here.</div>
+	<div class="tt-graph-empty">{t('timeline.empty')}</div>
 {:else}
 	<div class="tt-overview-scroll" bind:this={scrollEl} on:scroll={() => { scrollLeft = scrollEl?.scrollLeft ?? 0; }}>
 		<div class="tt-overview-axis" style={`width:${canvasWidth}px;`}>

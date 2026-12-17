@@ -74,6 +74,7 @@ export const DEFAULT_SETTINGS: TTasksSettings = {
 	statuses: DEFAULT_STATUSES,
 	completionStatus: 'Completed',
 	futureStatus: 'Future',
+	cancelledStatus: 'Cancelled',
 	// Theme swatch values, never raw hex — hex is reserved for colours a user picked
 	// from the custom colour input, and the settings UI decides "custom vs swatch" by
 	// comparing against THEME_SWATCHES. Every shipped status is pinned so none of them
@@ -159,7 +160,7 @@ const FILTER_OPERATORS = new Set<FilterOperator>([
 const FILTER_FIELDS = new Set<FilterField>([
 	'area', 'status', 'priority', 'labels', 'type',
 	'due_date', 'due_time', 'start_date', 'created',
-	'is_complete', 'is_inbox',
+	'is_complete', 'is_closed', 'is_inbox',
 	'parent_task', 'depends_on', 'blocks',
 	'assigned_to',
 ]);
@@ -271,6 +272,7 @@ function cloneSettings(settings: TTasksSettings): TTasksSettings {
 		statuses: [...settings.statuses],
 		completionStatus: settings.completionStatus,
 		futureStatus: settings.futureStatus,
+		cancelledStatus: settings.cancelledStatus,
 		statusColors: { ...settings.statusColors },
 		areas: [...settings.areas],
 		areaColors: { ...settings.areaColors },
@@ -659,6 +661,8 @@ function applySettingsPatch(target: TTasksSettings, source: unknown): void {
 	if (completionStatus !== null) target.completionStatus = completionStatus;
 	const futureStatus = asString(root.futureStatus);
 	if (futureStatus !== null) target.futureStatus = futureStatus;
+	const cancelledStatus = asString(root.cancelledStatus);
+	if (cancelledStatus !== null) target.cancelledStatus = cancelledStatus;
 
 	const statusColors = asRecord(root.statusColors);
 	if (statusColors !== null) {
@@ -955,6 +959,7 @@ export function normalizeSettingsFromSources(sources: unknown[]): TTasksSettings
 	merged.statuses = normalizeStatuses(merged.statuses);
 	merged.completionStatus = resolveCompletionStatus(merged.statuses, merged.completionStatus);
 	merged.futureStatus = resolveOptionalStatus(merged.statuses, merged.futureStatus, DEFAULT_SETTINGS.futureStatus);
+	merged.cancelledStatus = resolveCancelledStatus(merged.statuses, merged.cancelledStatus, merged.completionStatus);
 	merged.quickActions.startStatus = resolveConfiguredStatus(merged.statuses, merged.quickActions.startStatus, DEFAULT_SETTINGS.quickActions.startStatus);
 	merged.quickActions.blockStatus = resolveConfiguredStatus(merged.statuses, merged.quickActions.blockStatus, DEFAULT_SETTINGS.quickActions.blockStatus);
 	merged.quickActions.holdStatus = resolveOptionalStatus(merged.statuses, merged.quickActions.holdStatus, DEFAULT_SETTINGS.quickActions.holdStatus);
@@ -1143,6 +1148,14 @@ export function resolveOptionalStatus(statuses: string[] | null | undefined, con
 	if (configured && valid.includes(configured)) return configured;
 	if (valid.includes(preferred)) return preferred;
 	return '';
+}
+
+/**
+ * The cancelled status, or `''` for none. Unlike `resolveOptionalStatus` a blank
+ * stays blank, so "none" in settings sticks. It can't be the completion status.
+ */
+export function resolveCancelledStatus(statuses: string[] | null | undefined, configured: string | null | undefined, completion: string): string {
+	return configured && configured !== completion && (statuses ?? []).includes(configured) ? configured : '';
 }
 
 export function resolveEmergencyStatus(statuses: string[] | null | undefined): string {

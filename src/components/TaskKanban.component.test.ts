@@ -120,19 +120,28 @@ describe('TaskKanban.svelte', () => {
 	it('shows a projected-finish badge when a task has no due date but a resolved schedule', () => {
 		const task = buildTask({ path: 'Planner/Tasks/inferred.md', due_date: null });
 		const schedule = new Map<string, ResolvedTaskDate>([
-			[task.path, { start: new Date('2026-06-01'), end: new Date('2026-06-05'), isInferred: true }],
+			[task.path, { start: new Date('2026-06-01'), end: new Date('2026-06-05'), isInferred: true, tentative: false }],
 		]);
 		renderKanban({ kanbanCardFields: ['dueDate'], task, schedule });
-		expect(screen.getByTitle('Projected finish, inferred from dependency chain')).toBeInTheDocument();
+		expect(screen.getByTitle('Projected finish, worked out from today, its dependencies and estimate')).toBeInTheDocument();
+	});
+
+	it('marks a parked task\'s projection as tentative', () => {
+		const task = buildTask({ path: 'Planner/Tasks/parked.md', due_date: null });
+		const schedule = new Map<string, ResolvedTaskDate>([
+			[task.path, { start: new Date('2026-06-01'), end: new Date('2026-06-05'), isInferred: true, tentative: true }],
+		]);
+		renderKanban({ kanbanCardFields: ['dueDate'], task, schedule });
+		expect(screen.getByTitle(/^Tentative:/)).toHaveClass('tt-badge-tentative');
 	});
 
 	it('omits the projected-finish badge when an explicit due date is already shown', () => {
 		const task = buildTask({ path: 'Planner/Tasks/explicit.md', due_date: '2026-06-10' });
 		const schedule = new Map<string, ResolvedTaskDate>([
-			[task.path, { start: new Date('2026-06-01'), end: new Date('2026-06-10'), isInferred: false }],
+			[task.path, { start: new Date('2026-06-01'), end: new Date('2026-06-10'), isInferred: false, tentative: false }],
 		]);
 		renderKanban({ kanbanCardFields: ['dueDate'], task, schedule });
-		expect(screen.queryByTitle('Projected finish, inferred from dependency chain')).toBeNull();
+		expect(screen.queryByTitle('Projected finish, worked out from today, its dependencies and estimate')).toBeNull();
 	});
 
 	it('hides card body when column starts collapsed', () => {

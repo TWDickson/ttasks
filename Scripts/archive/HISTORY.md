@@ -12,6 +12,48 @@ Full detail for anything summarized here is recoverable from git.
 
 ---
 
+## 2026-12-17 — The schedule plans from today
+
+From a handoff by Taylor's work agent, reviewed and agreed the same day. The
+old resolver chained dates from whatever was last dated, so work behind a
+dependency finished in September was "planned" for September, and a chain with no
+dates had no plan. The 13 acceptance cases are `store/scheduleRules.test.ts`.
+
+- **Rules.** Unfinished work never sits before today. Not started: the latest of
+  its chain, its start date ("not before") and today, on a working day. Started:
+  its real start, finishing today at the earliest. An estimate, an open
+  dependency or an open dependent is enough to get a date; no estimate is one
+  day. A lone due date counts back by the estimate. A project with only a start
+  date gets no finish. Dates are earliest finishes, not a workload plan.
+- **Two questions, one answer each.** "When is it planned?" is
+  `effectiveDueDate` (filters, sort, Forecast). "Is it due?" is `dueState`,
+  explicit due dates only: a projection moves with today, so "projected for
+  today" is true of most ready work every day and would flood Today's Due, the
+  status bar and reminders. Ready work shows in Next up instead.
+- **Parked work is projected but `tentative`** (Blocked, Hold, Future, or behind
+  one), and stays off day lists unless it has a date of its own.
+- **One schedule for everything.** The graph and timeline used to recompute dates
+  from the tasks on screen, so hiding a finished dependency moved the rest.
+  Taylor spotted it as wasteful; it was also wrong. Views now read
+  `host.taskSchedule()`, cached on the task array, the date and the settings it
+  depends on, and filter the *result*.
+- **Slipping needed its own trace.** Once projections restart from today, nothing
+  undated can look late. The resolver records `slippedFrom`, the finish the
+  original plan gave, on the first open task of a chain only, so one late task
+  doesn't bring everything behind it into catch-up.
+- **Catch-up writes "not before" for undated, unstarted work**, so a guess
+  doesn't become a deadline. Starting a task stamps `start_date` when it has
+  none or a later one; resuming paused work keeps the first.
+- **Cancelled is closed, not complete.** `StatusPolicy.cancelled` (nullable, like
+  Hold) and the derived `is_cancelled`; `isClosed()` replaced most uses of
+  `is_complete`. The query field `is_closed` backs the built-in views. Brought
+  ahead of the task-model session because Next up and lint offered cancelled work.
+- **`ttasks:next` uses Today's readiness test** instead of "scheduled for today",
+  which listed work still waiting on something.
+- **New notes' links are bare** (`[[id-slug|Name]]`).
+
+Checked in the rig (desktop and phone); none of it has been seen in Obsidian.
+
 ## 2026-12-16 — Bring to front, catch-up in batches, Logbook takes in the Archive
 
 The rest of 0.2.15; closes step 6 (navigation batch).

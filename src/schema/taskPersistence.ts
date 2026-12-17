@@ -118,6 +118,7 @@ export const TASK_PERSISTENCE: PersistenceTable = {
 	path: derived,
 	notes: derived,
 	is_complete: derived,
+	is_cancelled: derived,
 	is_inbox: derived,
 	// Reverse index of `depends_on`, derived at load by `deriveBlocks` (MD-3) — never stored.
 	blocks: derived,

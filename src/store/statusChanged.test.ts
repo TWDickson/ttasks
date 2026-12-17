@@ -1,5 +1,5 @@
 import { describe, expect, it } from 'vitest';
-import { computeStatusChanged, computeCompletedOnStatusChange } from './statusChanged';
+import { computeStatusChanged, computeCompletedOnStatusChange, computeStartOnStatusChange } from './statusChanged';
 
 // ── computeStatusChanged ────────────────────────────────────────────────────
 // Returns today when status is changing, undefined when it isn't.
@@ -87,6 +87,27 @@ describe('computeCompletedOnStatusChange', () => {
 // Pure helper: picks the best date for stale-in-progress checking.
 
 import { resolveStaleDate } from './statusChanged';
+
+describe('computeStartOnStatusChange', () => {
+	const start = (from: string | undefined, to: string | undefined, current: string | null) =>
+		computeStartOnStatusChange(from, to, 'In Progress', current, '2026-12-17');
+
+	it('stamps today when work starts with no start date, or one still to come', () => {
+		expect(start('Active', 'In Progress', null)).toBe('2026-12-17');
+		expect(start(undefined, 'In Progress', null)).toBe('2026-12-17');
+		expect(start('Active', 'In Progress', '2026-12-30')).toBe('2026-12-17');
+	});
+
+	it('keeps an earlier start, so resuming paused work does not lose when it began', () => {
+		expect(start('Hold', 'In Progress', '2026-12-01')).toBeUndefined();
+	});
+
+	it('leaves the date alone for any other change', () => {
+		expect(start('In Progress', 'In Progress', null)).toBeUndefined();
+		expect(start('Active', 'Hold', null)).toBeUndefined();
+		expect(start('Active', undefined, null)).toBeUndefined();
+	});
+});
 
 describe('resolveStaleDate', () => {
 	it('prefers status_changed over start_date', () => {

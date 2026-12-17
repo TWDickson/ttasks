@@ -32,21 +32,30 @@ TTasks works most dates out itself, and that is what trips up a person or an
 agent coming to it cold:
 
 - **Most tasks have no dates on purpose.** A task starts when everything it
-  depends on is done, then takes its estimate (`estimated_days`, in working
-  days; areas set to skip weekends also skip holidays). `scheduled_start` and
-  `scheduled_end` in the output are that computed plan. They appear once
-  something in the chain is dated. **A blank due date is not missing data.
-  Don't fill it in.**
-- **`due-date=` is for a real external deadline only.** It pins the task to
-  that date instead of the computed schedule, and everything downstream follows
-  it. To make work take longer, set `estimated-days=`. To make it wait for
+  depends on is done, and never earlier than today, then takes its estimate
+  (`estimated_days`, in working days, or one day without one; areas set to skip
+  weekends also skip holidays). `scheduled_start` and `scheduled_end` in the
+  output are that computed plan: the earliest finish, assuming nothing competes
+  for the time. They move forward each day the work isn't done. A task with no
+  date, estimate or dependency in either direction has none. **A blank due date
+  is not missing data. Don't fill it in.**
+- **`projected: true` means nobody set the finish.** Only a due date can be
+  overdue. **`tentative: true`** means the task, or something upstream, is
+  Blocked, on Hold or Future: its dates assume it is picked up today.
+- **Work that has started keeps its real start.** Setting the started status
+  stamps `start_date` if it has none, or one still to come.
+- **A cancelled task is closed:** hidden like a completed one, never due, and
+  holding nothing up.
+- **`due-date=` is for a real external deadline only.** It lists the task under
+  that date, and everything downstream waits for it. To make work take longer, set `estimated-days=`. To make it wait for
   other work, set `add-depends-on=`. Use `start-date=` only when work truly
-  can't begin before a date.
+  can't begin before a date; it never makes work start before its dependencies
+  allow.
 - **Blocked, Hold and Future spread downstream.** Set them only on the task
   that is actually stuck. Everything waiting behind it shows `impeded` and
   `impeded_by` by itself, and clears when the blocker does.
 - **Computed fields are read-only:** `impeded`, `impeded_by`, `in_cycle`,
-  `scheduled_start`, `scheduled_end`, `blocks`.
+  `scheduled_start`, `scheduled_end`, `projected`, `tentative`, `blocks`.
 
 The CLI shows you these effects instead of expecting you to predict them:
 
@@ -89,7 +98,8 @@ The CLI shows you these effects instead of expecting you to predict them:
   of them. Writes accept only the vault's configured values; they never invent
   one.
 - `completed=exclude|include|only` means the same on every read, and defaults
-  to `exclude`.
+  to `exclude`, which hides cancelled tasks too. `only` is completed ones.
+  Naming the cancelled status (`status=Cancelled`) shows them.
 - **Errors come back as output**, with a `code` to branch on:
   `{"error": "status=Doing is not a configured value", "code": "unknown-value", "valid": ["Active", …]}`.
   With `format=text` it's `Error: …` and `Valid: …` lines.
@@ -117,14 +127,15 @@ The CLI shows you these effects instead of expecting you to predict them:
 ## `ttasks:context`
 
 Today's date and weekday, the week start, every status with its roles (`new`,
-`started`, `done`, `blocked`, `on-hold`, `future`), the configured priorities,
+`started`, `done`, `blocked`, `on-hold`, `future`, `cancelled`), the configured priorities,
 areas (and which skip weekends), labels, the scheduling rules above in words,
 and the command list. `format=text` gives the same as prose.
 
 ## `ttasks:next`
 
-What can be worked on today: open tasks that aren't impeded, parked
-(blocked/hold/future), in a loop, or due to start later. Work already started
+What can be worked on today: open tasks whose dependencies are all done, and
+that aren't impeded, parked (blocked/hold/future), in a loop, or given a start
+date still to come. Work already started
 comes first, then by due date (or computed finish), then priority.
 `area=`, `parent=`, `limit=` (default 10), `format=json|text`. JSON adds
 `ready_total` and `waiting_to_start`.
@@ -148,7 +159,7 @@ Tasks, filtered like the board.
 | `labels=` | Has any of these labels |
 | `parent=<hash\|name>` | Tasks in this project, plus the project itself |
 | `type=task\|project` | Only one kind |
-| `due-date=today\|overdue\|week\|none\|YYYY-MM-DD` | By due date. **A computed date counts**, as on the board. `week` is the calendar week, following **Week starts on**. |
+| `due-date=today\|overdue\|week\|none\|YYYY-MM-DD` | By due date. **A computed date counts**, as on the board (`projected` marks those; a tentative one only counts with a start date of its own). `week` is the calendar week, following **Week starts on**. |
 | `search=<text>` | Name and notes; a hash works too (`#a1b2` for the hash only) |
 | `completed=exclude\|include\|only` | Default `exclude`; with `view=`, the Smart List decides |
 | `limit=<n>` | At most n tasks |

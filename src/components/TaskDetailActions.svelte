@@ -1,4 +1,5 @@
 <script lang="ts">
+	import { isClosed } from '../utils/taskClosed';
 	import type { Task } from '../types';
 	import { icon } from '../utils/icon';
 
@@ -14,7 +15,7 @@
 	<button class="tt-btn" on:click={onOpenInEditor}>
 		Open in editor
 	</button>
-	{#if !task.is_complete}
+	{#if !isClosed(task)}
 		<button class="tt-btn tt-btn-primary" on:click={onMarkComplete}>
 			<span class="tt-btn-icon" use:icon={'check'}></span>
 			Mark Complete

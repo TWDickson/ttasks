@@ -2,6 +2,7 @@ import type { Menu } from 'obsidian';
 import type { QuickActionId } from '../settings';
 import type { Task } from '../types';
 import { t } from '../i18n';
+import { isClosed } from '../utils/taskClosed';
 
 export interface TaskContextMenuDeps {
 	openTask: (path: string) => void;
@@ -76,7 +77,7 @@ export function addTaskContextMenuItems(
 	}
 
 	menu.addSeparator();
-	if (task.is_complete) {
+	if (isClosed(task)) {
 		addMenuItem(menu, 'Reopen', 'undo-2', () => {
 			void deps.restoreTask(task.path);
 		});

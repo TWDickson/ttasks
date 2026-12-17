@@ -5,6 +5,7 @@ import type { Task } from '../types';
 import TaskDetail from '../components/TaskDetail.svelte';
 import { combineBoardTasks } from '../store/BoardStateService';
 import { resolveDetailHeaderActions } from './detailHeaderActions';
+import { isClosed } from '../utils/taskClosed';
 
 export const TASK_DETAIL_VIEW_TYPE = 'ttasks-detail';
 
@@ -118,7 +119,7 @@ export class TaskDetailView extends ItemView {
 	private async runCompleteAction(): Promise<void> {
 		const task = this.getActiveTask();
 		if (!task) return;
-		if (task.is_complete) {
+		if (isClosed(task)) {
 			// Same reopen path as the context menu — clears completed/blocked_reason.
 			await this.plugin.taskStore.restore(task.path);
 			return;

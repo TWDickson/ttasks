@@ -193,6 +193,11 @@ export interface TTasksSettings {
 	 * every task would read Future-upstream. See `StatusPolicy.future`.
 	 */
 	futureStatus: string;
+	/**
+	 * The status meaning "won't be done". Tasks in it are closed without being
+	 * complete. `''` when the vault has none. See `StatusPolicy.cancelled`.
+	 */
+	cancelledStatus: string;
 	statusColors: Record<string, string>;
 	areas: string[];
 	areaColors: Record<string, string>;

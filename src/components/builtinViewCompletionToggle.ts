@@ -2,7 +2,7 @@ import type { FilterCondition, QuerySpec } from '../query/types';
 import type { RegisteredTaskViewDefinition } from '../views/viewRegistry';
 
 const INCOMPLETE_ONLY_CONDITION: FilterCondition = {
-	field: 'is_complete',
+	field: 'is_closed',
 	operator: 'is',
 	value: false,
 };
@@ -36,7 +36,7 @@ export function applyBuiltinCompletedVisibility(
 }
 
 function isIncompleteOnlyCondition(condition: FilterCondition): boolean {
-	return condition.field === 'is_complete'
+	return condition.field === 'is_closed'
 		&& condition.operator === 'is'
 		&& condition.value === false;
 }

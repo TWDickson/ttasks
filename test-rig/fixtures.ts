@@ -20,6 +20,9 @@ import type { BadgeColorSettings } from '../src/utils/badgePalette';
 import { SHARE_PREAMBLE_PRESETS } from '../src/integration/sharePreamble';
 import { buildTaskRefIndex, resolveTaskRef } from '../src/utils/taskRef';
 import { buildTaskSchedule } from '../src/store/taskSchedule';
+import { statusFlags } from '../src/utils/taskClosed';
+import { localDateString } from '../src/utils/dateUtils';
+import type { DerivedStateContext } from '../src/integration/taskDerivedState';
 
 const COMPLETION_STATUS = 'Done';
 
@@ -27,7 +30,7 @@ const COMPLETION_STATUS = 'Done';
    through normalizeColorMap — the same call the plugin makes on load — so the rig
    renders the real resolved palette instead of a hand-written map that silently
    dropped statuses onto the --interactive-accent fallback. */
-const RIG_STATUSES = ['Active', 'Future', 'In Progress', 'Blocked', 'Hold', 'Done'];
+const RIG_STATUSES = ['Active', 'Future', 'In Progress', 'Blocked', 'Hold', 'Cancelled', 'Done'];
 
 function isoDaysFromToday(days: number): string {
 	const d = new Date();
@@ -67,6 +70,7 @@ export function makeTask(overrides: Partial<Task> & { name: string }): Task {
 		reminder_override: null,
 		is_inbox: overrides.area == null,
 		is_complete: status === COMPLETION_STATUS,
+		is_cancelled: status === 'Cancelled',
 		...overrides,
 		status,
 	};
@@ -356,14 +360,15 @@ export function buildRigPlugin(options: RigPluginOptions = {}): RigPlugin {
 		type: 'task', status: COMPLETION_STATUS, priority: 'None', labels: [],
 		parent_task: null, depends_on: [], blocks: [], notes: '',
 		start_date: null, due_date: null, due_time: null, repeat: null,
-		is_complete: true, is_inbox: false, archived: true,
+		is_complete: extra.status !== 'Cancelled', is_cancelled: extra.status === 'Cancelled', is_inbox: false, archived: true,
 		...extra,
 	});
 	let archived: ArchivedTask[] = [
 		archivedTask('Planner/Archive/2026/09/a1b2c3-fry-the-first-patty.md', 'Fry the first Krabby Patty', { completed: '2026-09-14', area: 'Krusty Krab', labels: ['feature'] }),
 		archivedTask('Planner/Archive/2026/09/d4e5f6-polish-the-boat.md', 'Polish the boatmobile', { completed: '2026-09-03', area: null }),
 		archivedTask('Planner/Archive/2026/08/0a1b2c-jellyfish-permit.md', 'Renew the jellyfishing permit', { completed: null, status: 'Cancelled', area: 'Jellyfish Fields' }),
-	];	const completionStatus = (options.settings?.completionStatus as string) ?? COMPLETION_STATUS;
+	];
+	const completionStatus = (options.settings?.completionStatus as string) ?? COMPLETION_STATUS;
 
 	const findByPath = (pathLike: string): Task | null => {
 		const normalized = stripMd(pathLike);
@@ -375,7 +380,7 @@ export function buildRigPlugin(options: RigPluginOptions = {}): RigPlugin {
 		tasks.update((all) => all.map((t) => {
 			if (stripMd(t.path) !== normalized) return t;
 			const next = { ...t, ...updates };
-			next.is_complete = next.status === completionStatus;
+			Object.assign(next, statusFlags(next.status, buildStatusPolicy(settings)));
 			return next;
 		}));
 	};
@@ -442,6 +447,7 @@ export function buildRigPlugin(options: RigPluginOptions = {}): RigPlugin {
 			areas: ['Krusty Krab', 'Pineapple', 'Jellyfish Fields'],
 			labelValues: ['feature', 'bug', 'research'],
 			completionStatus: COMPLETION_STATUS,
+			cancelledStatus: 'Cancelled',
 			logbookRendererMode: 'list',
 			weekStartsOn: 'system',
 			kanbanCardFields: ['area', 'dueDate', 'labels', 'depCount'],
@@ -495,6 +501,15 @@ export function buildRigPlugin(options: RigPluginOptions = {}): RigPlugin {
 	// the plugin before it is ever written.
 	const settings = { ...defaultSettings, ...(options.settings ?? {}) } as RigSettings;
 
+	const rigDerivedContext = (): DerivedStateContext => {
+		const policy = buildStatusPolicy(settings);
+		return {
+			allTasks: get(tasks),
+			today: localDateString(),
+			statuses: { startStatus: policy.start, blockStatus: policy.block, holdStatus: policy.hold, futureStatus: policy.future },
+		};
+	};
+
 	return {
 		app: {},
 		manifest: { id: 'ttasks' },
@@ -545,7 +560,7 @@ export function buildRigPlugin(options: RigPluginOptions = {}): RigPlugin {
 			await taskStore.setStatus(task, buildStatusPolicy(settings).start);
 			return true;
 		},
-		taskSchedule: (preview) => buildTaskSchedule(preview ?? get(tasks)),
+		taskSchedule: (preview) => buildTaskSchedule(preview ?? get(tasks), rigDerivedContext()),
 		editSmartList: (viewId: string) => console.info('[rig] editSmartList', viewId),
 		renderMarkdown: (markdown, el, sourcePath, component) => MarkdownRenderer.render({}, markdown, el, sourcePath, component),
 		openFocusUntil: (taskPath: string, taskName: string) => console.info('[rig] openFocusUntil', taskPath, taskName),
@@ -561,13 +576,7 @@ export function buildRigPlugin(options: RigPluginOptions = {}): RigPlugin {
 			areas: [...(settings.areas as string[])],
 			labels: [...(settings.labelValues as string[])],
 		}),
-		taskDerivedStateContext: () => {
-			const policy = buildStatusPolicy(settings);
-			return {
-				allTasks: get(tasks),
-				statuses: { blockStatus: policy.block, holdStatus: policy.hold, futureStatus: policy.future },
-			};
-		},
+		taskDerivedStateContext: rigDerivedContext,
 		exportTasksToJsonFrom: async (exported, mode) => console.info('[rig] export', mode, exported.length),
 		applyImportPlan: async (plan) => {
 			console.info('[rig] applyImportPlan', plan);
