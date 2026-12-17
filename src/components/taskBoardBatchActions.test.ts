@@ -1,5 +1,4 @@
 import { describe, expect, it, vi } from 'vitest';
-import type { Task } from '../types';
 import { runBatchArchive, runBatchComplete, runBatchDelete } from './taskBoardBatchActions';
 
 function makeSet(values: string[]): Set<string> {
@@ -7,22 +6,18 @@ function makeSet(values: string[]): Set<string> {
 }
 
 describe('runBatchComplete', () => {
-	it('updates each selected task and clears selection', async () => {
-		const updateTask = vi.fn(async (_path: string, _updates: Partial<Task>) => {});
+	it('completes each selected task and clears selection', async () => {
+		const completeTask = vi.fn(async (_path: string) => {});
 		const clearSelection = vi.fn(() => new Set<string>());
 		const selectedPaths = makeSet(['Tasks/a.md', 'Tasks/b.md']);
 
 		const nextSelection = await runBatchComplete({
 			selectedPaths,
-			completionStatus: 'Done',
-			today: '2026-05-19',
-			updateTask,
+			completeTask,
 			clearSelection,
 		});
 
-		expect(updateTask).toHaveBeenCalledTimes(2);
-		expect(updateTask).toHaveBeenNthCalledWith(1, 'Tasks/a.md', { status: 'Done', completed: '2026-05-19' });
-		expect(updateTask).toHaveBeenNthCalledWith(2, 'Tasks/b.md', { status: 'Done', completed: '2026-05-19' });
+		expect(completeTask.mock.calls).toEqual([['Tasks/a.md'], ['Tasks/b.md']]);
 		expect(clearSelection).toHaveBeenCalledTimes(1);
 		expect(nextSelection.size).toBe(0);
 	});

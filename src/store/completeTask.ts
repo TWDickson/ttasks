@@ -15,7 +15,8 @@ import { addDaysLocal, daysBetweenLocal } from '../utils/dateUtils';
 
 export interface CompleteTaskDeps {
 	completionStatus: string;
-	today: string;
+	/** The day the work was finished: today, unless the caller says otherwise. */
+	completedOn: string;
 	/** All known tasks — used to detect an already-spawned next instance. */
 	allTasks: Task[];
 	/** Working calendar for working-day rules; without one, working days are Mon–Fri. */
@@ -47,18 +48,19 @@ export function sameSeries(a: RepeatRule | null, b: RepeatRule | null): boolean 
  * - Otherwise → `complete-and-recur`, with the next due date and the rule the
  *   next instance carries (`count` decremented).
  *
- * A schedule-based rule advances from the due date (falling back to today when
- * there is none); a completion-based rule advances from today. The rule's pinned
- * day-of-month keeps month-end schedules from drifting (RP-1).
+ * A schedule-based rule advances from the due date (falling back to the
+ * completion date when there is none); a completion-based rule advances from the
+ * completion date, so work logged late still repeats from when it was done. The
+ * rule's pinned day-of-month keeps month-end schedules from drifting (RP-1).
  *
- * The `updates` always stamp the completion status and today's date.
+ * The `updates` always stamp the completion status and date.
  */
 export function decideCompletion(task: Task, deps: CompleteTaskDeps): CompleteTaskDecision {
-	const updates: Partial<Task> = { status: deps.completionStatus, completed: deps.today };
+	const updates: Partial<Task> = { status: deps.completionStatus, completed: deps.completedOn };
 	const rule = task.repeat;
 	if (!rule) return { kind: 'complete-only', updates };
 
-	const anchor = rule.basis === 'completion' ? deps.today : (task.due_date ?? deps.today);
+	const anchor = rule.basis === 'completion' ? deps.completedOn : (task.due_date ?? deps.completedOn);
 	const nextDue = nextOccurrence(rule, anchor, anchor, deps.calendar);
 	if (nextDue === null) return { kind: 'complete-only', updates };
 
@@ -85,12 +87,12 @@ export function decideCompletion(task: Task, deps: CompleteTaskDeps): CompleteTa
 /**
  * The next instance's start date: the same lead time before its due date as this
  * instance had. A start with no due date moves by the same amount the due date
- * would have (today → next). Null when there's no start date, or when this
+ * would have (completion → next). Null when there's no start date, or when this
  * instance started late: "after it was due" is no lead time to repeat.
  */
-export function nextStartFor(task: Pick<Task, 'start_date' | 'due_date'>, nextDue: string, today: string): string | null {
+export function nextStartFor(task: Pick<Task, 'start_date' | 'due_date'>, nextDue: string, completedOn: string): string | null {
 	if (!task.start_date) return null;
 	if (task.due_date && task.start_date > task.due_date) return null;
 	if (task.due_date) return addDaysLocal(nextDue, -daysBetweenLocal(task.start_date, task.due_date));
-	return addDaysLocal(task.start_date, daysBetweenLocal(today, nextDue));
+	return addDaysLocal(task.start_date, daysBetweenLocal(completedOn, nextDue));
 }

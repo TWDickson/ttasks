@@ -49,7 +49,6 @@ function plan(wanted: Map<string, boolean>, tasks: Task[], parentPath = 'Tasks/p
 		tasksByPath: new Map(tasks.map((t) => [t.path, t])),
 		completionStatus: 'Done',
 		fallbackStatus: 'Active',
-		today: TODAY,
 	});
 }
 
@@ -87,6 +86,11 @@ describe('planChildSync', () => {
 		expect(plan(new Map([[child.path, false]]), [child])).toEqual([
 			{ kind: 'update', path: child.path, status: 'Hold', completed: null },
 		]);
+	});
+
+	it('leaves a finished child\'s date alone when its box is already ticked', () => {
+		const child = makeTask({ status: 'Done', completed: '2026-10-02' });
+		expect(plan(new Map([[child.path, true]]), [child])).toEqual([]);
 	});
 
 	it('skips children already in step, unknown paths, and a self-link', () => {

@@ -272,6 +272,25 @@ describe('TaskWriter.update status_changed transitions', () => {
 		expect(frontmatter[fmKey('start_date')]).toBe('2026-05-10');
 	});
 
+	it('leaves no completed date beside an open status, however it got there', async () => {
+		const stale = makeWriterForUpdateTest({ status: 'Active', completed: '2026-05-01' });
+		await stale.writer.update(stale.file.path, { status: 'In Progress' });
+		expect(stale.frontmatter).not.toHaveProperty(fmKey('completed'));
+		// A JSON import can name both.
+		await stale.writer.update(stale.file.path, { status: 'Active', completed: '2026-05-02' });
+		expect(stale.frontmatter).not.toHaveProperty(fmKey('completed'));
+	});
+
+	it('completes as of a given day, and never restamps a finished task', async () => {
+		const open = makeWriterForUpdateTest({ status: 'Active' }, { status: 'Active' });
+		await open.writer.completeAndRecur(get(open.tasks)[0], '2026-05-20');
+		expect(open.frontmatter[fmKey('completed')]).toBe('2026-05-20');
+		expect(open.frontmatter[fmKey('status_changed')]).toBe('2026-05-25');
+
+		await open.writer.setStatus(get(open.tasks)[0], 'Done');
+		expect(open.frontmatter[fmKey('completed')]).toBe('2026-05-20');
+	});
+
 	it('does not modify status_changed when status is unchanged', async () => {
 		const { writer, file, frontmatter } = makeWriterForUpdateTest({
 			status: 'Active',

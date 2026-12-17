@@ -81,9 +81,9 @@ function fakeStore(initial: Task[], options: { dropUpdates?: boolean } = {}) {
 			calls.push(`create ${input.name}`);
 			return { ...input, id: 'eee555', slug: 'new', path: 'Tasks/eee555-new.md', blocks: [], status_changed: TODAY, is_complete: false, is_inbox: input.area === null };
 		},
-		complete: async (target) => {
-			calls.push(`complete ${target.id}`);
-			if (!options.dropUpdates) patch(target.path, { status: 'Done', completed: TODAY, is_complete: true });
+		complete: async (target, completedOn) => {
+			calls.push(`complete ${target.id}${completedOn ? ` ${completedOn}` : ''}`);
+			if (!options.dropUpdates) patch(target.path, { status: 'Done', completed: completedOn ?? TODAY, is_complete: true });
 			return target.repeat ? task({ id: 'fff666', name: target.name, due_date: '2026-11-13', repeat: target.repeat, repeat_of: target.path }) : null;
 		},
 		update: async (path, updates) => {
@@ -273,6 +273,39 @@ describe('ttasks:complete', () => {
 	it('says so when the write did not land', async () => {
 		const store = fakeStore(ALL, { dropUpdates: true });
 		await expect(run('ttasks:complete', { id: 'aaa111' }, store)).rejects.toThrow(/didn't land/);
+	});
+});
+
+describe('ttasks:complete completed-date', () => {
+	it('records when the work was really finished, and refuses the future', async () => {
+		const { out, calls } = await run('ttasks:complete', { id: 'aaa111', 'completed-date': '2026-11-03' });
+		expect(only(out)).toMatchObject({ status: 'Done', completed: '2026-11-03' });
+		expect(calls).toEqual(['complete aaa111 2026-11-03']);
+
+		const bad = await run('ttasks:complete', { id: 'aaa111', 'completed-date': '2026-11-07' });
+		expect(json(bad.out)).toMatchObject({ code: 'bad-argument', error: expect.stringContaining('in the future') });
+		expect(bad.calls).toEqual([]);
+	});
+
+	it('previews a completion-based repeat from that date', async () => {
+		const plants = task({ id: 'ddd555', name: 'Filter', repeat: { every: 1, unit: 'week', basis: 'completion' } as Task['repeat'] });
+		const { out } = await run('ttasks:complete', { id: 'ddd555', 'completed-date': '2026-11-02', 'dry-run': 'true' }, fakeStore([plants]));
+		expect(json(out).spawned[0].due_date).toBe('2026-11-09');
+	});
+
+	it('corrects the date on a task that is already complete, and only when given one', async () => {
+		const { out, calls } = await run('ttasks:complete', { id: 'ccc333', 'completed-date': '2026-10-30' });
+		expect(only(out)).toMatchObject({ changed: true, completed: '2026-10-30' });
+		expect(calls).toEqual([`update ${done.path} {"completed":"2026-10-30"}`]);
+	});
+
+	it('warns about unticked checklist items, dry run and update included, without blocking', async () => {
+		const listed = task({ id: 'abc001', name: 'Listed', notes: '- [x] one\n- [ ] two\n  * [ ] three\n1. [ ] four\n[ ] not a list' });
+		const warnings = [{ ref: 'abc001', message: '3 unticked checklist items in the notes.' }];
+		const dry = await run('ttasks:complete', { id: 'abc001', 'dry-run': 'true' }, fakeStore([listed]));
+		expect(json(dry.out).warnings).toEqual(warnings);
+		expect(json((await run('ttasks:complete', { id: 'abc001' }, fakeStore([listed]))).out)).toMatchObject({ changed: true, warnings });
+		expect(json((await run('ttasks:update', { id: 'abc001', status: 'Done' }, fakeStore([listed]))).out)).toMatchObject({ changed: true, warnings });
 	});
 });
 

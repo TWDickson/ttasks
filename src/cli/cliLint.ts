@@ -17,6 +17,7 @@
  * - *Format* checks (`dangling-link`, `prefixed-link`, `format-drift`,
  *   `legacy-keys`) read every note in the tasks folder, completed ones and ones
  *   the store refuses included: a bad link or key is wrong whatever the status.
+ *   `stale-completed-date` reads every task that isn't complete, cancelled ones too.
  * - *Work* checks (`stalled-without-reason`, `thin-body`, `overdue`,
  *   `open-under-finished-parent`) read open tasks only. `thin-body` skips parked
  *   work (the blocked, hold and future statuses): a parked task may be a stub,
@@ -225,7 +226,7 @@ function formatDrift(note: CliNote, fm: Record<string, unknown>, ctx: CliContext
 // ── ttask:lint ────────────────────────────────────────────────────────────────
 
 export const LINT_CHECKS = [
-	'dangling-link', 'prefixed-link', 'format-drift', 'legacy-keys',
+	'dangling-link', 'prefixed-link', 'format-drift', 'legacy-keys', 'stale-completed-date',
 	'stalled-without-reason', 'thin-body', 'overdue', 'open-under-finished-parent',
 ] as const;
 export type LintCheck = typeof LINT_CHECKS[number];
@@ -236,8 +237,12 @@ export const THIN_BODY_CHARS = 50;
 /** A note body's length as `thin-body` measures it: non-whitespace characters. */
 export const bodyChars = (notes: string): number => notes.replace(/\s/g, '').length;
 
-/** A mechanical fix `ttasks:lint fix` can make: one link string, in the frontmatter or the body. */
+/**
+ * A mechanical fix `ttasks:lint fix` can make: one link string, in the
+ * frontmatter or the body, or a completion date an unfinished task still carries.
+ */
 export type Repair =
+	| { kind: 'clear-completed'; from: string; to: null }
 	| { kind: 'frontmatter'; key: string; from: string; to: string }
 	| { kind: 'body'; from: string; to: string };
 
@@ -337,6 +342,11 @@ export function lintTasks(ctx: CliContext, options: LintOptions): LintIssue[] {
 			}
 		}
 
+		if (task && !task.is_complete && task.completed) {
+			at('stale-completed-date', `${task.status}, but still has the completed date ${task.completed}`, undefined,
+				{ kind: 'clear-completed', from: task.completed, to: null });
+		}
+
 		// ── Work checks: open tasks ───────────────────────────────────────────
 		if (!task || isClosed(task)) continue;
 
@@ -378,7 +388,7 @@ function danglingFix(key: string, task: Task | null, target: string): string | u
 const printable = ({ repair: _repair, ...issue }: LintIssue): Omit<LintIssue, 'repair'> => issue;
 const issueLine = (issue: LintIssue) => `${issue.check}  ${issue.ref}  ${issue.name} — ${issue.message}`;
 
-/** Make every mechanical repair: body links through the body writer, frontmatter links in place. */
+/** Make every mechanical repair: body links through the body writer, frontmatter links in place, dates through the store. */
 async function applyRepairs(ctx: CliContext, actions: CliActions, repairs: LintIssue[]): Promise<void> {
 	const byPath = new Map<string, LintIssue[]>();
 	for (const issue of repairs) byPath.set(issue.path, [...(byPath.get(issue.path) ?? []), issue]);
@@ -386,6 +396,7 @@ async function applyRepairs(ctx: CliContext, actions: CliActions, repairs: LintI
 		const frontmatter = issues.flatMap((issue) => (issue.repair?.kind === 'frontmatter' ? [issue.repair] : []));
 		if (frontmatter.length) await actions.replaceFrontmatterLinks(path, frontmatter.map(({ key, from, to }) => ({ key, from, to })));
 		const body = issues.flatMap((issue) => (issue.repair?.kind === 'body' ? [issue.repair] : []));
+		if (issues.some((issue) => issue.repair?.kind === 'clear-completed')) await actions.update(path, { completed: null });
 		const task = ctx.tasks.find((candidate) => candidate.path === path);
 		if (body.length && task) {
 			const notes = body.reduce((text, { from, to }) => text.split(from).join(to), task.notes);
@@ -414,7 +425,7 @@ async function runLint(params: CliParams, ctx: CliContext, actions: CliActions):
 			const lines: string[] = [];
 			if (fixing) {
 				lines.push(fixed.length ? `${dryRun ? 'Would fix' : 'Fixed'} ${fixed.length}:` : 'Nothing to fix mechanically.');
-				for (const issue of fixed) lines.push(`  ${issue.check}  ${issue.ref}  ${issue.repair!.from} → ${issue.repair!.to}`);
+				for (const issue of fixed) lines.push(`  ${issue.check}  ${issue.ref}  ${issue.repair!.from} → ${issue.repair!.to ?? 'none'}`);
 			}
 			lines.push(issues.length ? `${issues.length} issue${issues.length === 1 ? '' : 's'} in ${checked} notes:` : `No ${fixing ? 'other ' : ''}issues in ${checked} notes.`);
 			lines.push(...issues.map(issueLine));
@@ -437,12 +448,12 @@ async function runLint(params: CliParams, ctx: CliContext, actions: CliActions):
 
 export const LINT_COMMAND: CliCommand = {
 	id: 'ttasks:lint',
-	description: 'Hygiene check over the tasks folder: links, format, old keys, blocked without a reason, thin bodies, overdue, open tasks in finished projects. fix repairs link form.',
+	description: 'Hygiene check over the tasks folder: links, format, old keys, completed dates on unfinished tasks, blocked without a reason, thin bodies, overdue, open tasks in finished projects. fix repairs link form and stale completed dates.',
 	flags: {
 		check: { value: `<${LINT_CHECKS.join(',')}>`, description: 'Only these checks (default all)' },
 		'min-body': { value: '<chars>', description: `A body with fewer non-whitespace characters is thin (default ${THIN_BODY_CHARS})` },
 		'thin-status': { value: '<a,b>', description: 'Only check bodies of these statuses (default: open and not blocked, on hold or future)' },
-		fix: { description: 'Repair what is mechanical (link form) and report the rest' },
+		fix: { description: 'Repair what is mechanical (link form, stale completed dates) and report the rest' },
 		'dry-run': { description: 'With fix: report the repairs without writing them' },
 		format: FORMAT_FLAG('json|text'),
 	},

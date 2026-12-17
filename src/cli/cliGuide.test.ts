@@ -122,4 +122,53 @@ describe('ttasks:why', () => {
 	it('says when nothing is in the way', () => {
 		expect(json(run('ttasks:why', { id: 'd00001' }))).toMatchObject({ ready: true, reasons: ['Nothing is holding it up; it can be worked on now.'] });
 	});
+
+	it('doesn\'t double the full stop after a reason that has one', () => {
+		const held = task({ id: 'a00002', name: 'Held', status: 'Hold', blocked_reason: 'Until the review finished.' });
+		expect(json(run('ttasks:why', { id: 'a00002' }, [held])).reasons[0]).toBe('Its status is Hold: Until the review finished.');
+	});
+
+	describe('dates', () => {
+		// Fri Nov 6; Work skips weekends. Quotes 2 days → Nov 9; Permit 1 day → Nov 6; Build follows both.
+		const quotes = task({ id: 'a10001', name: 'Quotes', status: 'In Progress', estimated_days: 2, start_date: '2026-11-06' });
+		const pick = task({ id: 'a20001', name: 'Pick', estimated_days: 1, depends_on: [quotes.path] });
+		const permit = task({ id: 'a30001', name: 'Permit' });
+		const build = task({ id: 'a40001', name: 'Build', estimated_days: 3, depends_on: [pick.path, permit.path] });
+		const all = [quotes, pick, permit, build];
+
+		it('names the dependency that sets the start, and the work it rests on', () => {
+			const out = json(run('ttasks:why', { id: 'a40001' }, all));
+			expect(out.dates).toEqual({
+				start: { date: '2026-11-11', set: false, because: 'Pick (a20001) finishes 2026-11-10' },
+				finish: { date: '2026-11-13', set: false, because: '3 working days of work' },
+				start_set_by: [{ ref: 'a20001', name: 'Pick', status: 'Active', finishes: '2026-11-10' }],
+				chase: [{ ref: 'a10001', name: 'Quotes', status: 'In Progress', finishes: '2026-11-09' }],
+			});
+			expect(out.reasons).toEqual([
+				'It waits on 2 unfinished tasks.',
+				'The schedule starts it on 2026-11-11, after Pick (a20001) finishes 2026-11-10.',
+				'That rests on Quotes (a10001, In Progress).',
+			]);
+		});
+
+		it('tells a set date from a projected one, and answers for several tasks', () => {
+			const due = task({ id: 'a50001', name: 'File', due_date: '2026-11-20', start_date: '2026-11-18' });
+			const out = json(run('ttasks:why', { id: 'a10001,a50001' }, [...all, due]));
+			expect(out.tasks.map((entry: { task: { ref: string } }) => entry.task.ref)).toEqual(['a10001', 'a50001']);
+			expect(out.tasks[0].dates.start).toEqual({ date: '2026-11-06', set: true, because: 'it has started' });
+			expect(out.tasks[1].dates).toEqual({
+				start: { date: '2026-11-18', set: true, because: 'its start date is 2026-11-18' },
+				finish: { date: '2026-11-20', set: true, because: 'its due date is 2026-11-20' },
+			});
+			expect(run('ttasks:why', { id: 'a50001', format: 'text' }, [due])).toContain('Finishes 2026-11-20 (set): its due date is 2026-11-20');
+		});
+
+		it('says a finished dependency finished', () => {
+			const old = task({ id: 'a60001', name: 'Survey', status: 'Done', is_complete: true, completed: TODAY });
+			const after = task({ id: 'a70001', name: 'After', depends_on: [old.path] });
+			const out = json(run('ttasks:why', { id: 'a70001' }, [old, after]));
+			expect(out.dates.start.because).toBe('Survey (a60001) finished 2026-11-06');
+			expect(out.dates.chase).toBeUndefined();
+		});
+	});
 });

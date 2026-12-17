@@ -24,7 +24,7 @@ command with its flags.
 | [`list`](#ttaskslist) / [`show`](#ttasksshow) / [`export`](#ttasksexport) | Read |
 | [`open`](#ttasksopen) / [`new`](#ttasksnew) | Show something in Obsidian; write nothing |
 | [`create`](#ttaskscreate) / [`update`](#ttasksupdate) / [`complete`](#ttaskscomplete) | Change tasks |
-| [`lint`](#ttaskslint) | Hygiene check, and `fix` for link form; run it after a batch of writes |
+| [`lint`](#ttaskslint) | Hygiene check, and `fix` for what is mechanical; run it after a batch of writes |
 
 ## How TTasks schedules work (read this before writing)
 
@@ -67,7 +67,8 @@ The CLI shows you these effects instead of expecting you to predict them:
 - **`warnings` are for real problems only:** a date in the past, a deadline
   the dependency chain can't meet ("the chain finishes this task on
   2026-11-13, after due 2026-11-10"), a parking status that impedes open work
-  downstream, or a block with no reason. The rules above are not repeated on
+  downstream, a block with no reason, or completing with checklist items still
+  unticked. The rules above are not repeated on
   every write.
 
 ## Conventions
@@ -146,7 +147,25 @@ comes first, then by due date (or computed finish), then priority.
 not. Its own status (with the blocked reason), what impedes it from upstream,
 the unfinished chain it waits on (as a tree, with each task's status and
 computed finish), a loop, or a later start. `unblocks` names the open tasks
-waiting on it.
+waiting on it. With several (`id=a1b2c3,d4e5f6`), the answers come as a `tasks`
+list.
+
+`dates` says where an open task's dates come from:
+
+```json
+"dates": {
+  "start":  { "date": "2026-11-11", "set": false, "because": "Pick (a20001) finishes 2026-11-10" },
+  "finish": { "date": "2026-11-13", "set": false, "because": "3 working days of work" },
+  "start_set_by": [{ "ref": "a20001", "name": "Pick", "status": "Active", "finishes": "2026-11-10" }],
+  "chase": [{ "ref": "a10001", "name": "Quotes", "status": "In Progress", "finishes": "2026-11-09" }]
+}
+```
+
+- `set` is true for a date someone entered, false for a computed one.
+- `start_set_by` is the dependency that finishes last, so the one that sets the
+  start (several, if they finish the same day).
+- `chase` follows that back to the unfinished work the date rests on. Moving
+  anything else doesn't bring the start forward.
 
 ## `ttasks:list`
 
@@ -304,6 +323,15 @@ obsidian ttasks:update id=a1b2c3,d4e5f6 add-labels=action priority=High
 `tasks`, plus `spawned`, the next instance each repeating task created.
 `impact` shows the tasks it frees. The same as `update status=<completion>`.
 
+`completed-date=<YYYY-MM-DD>` records when the work was really finished
+(default today; a future date is refused). Reporting, dependents and a repeat
+that counts from completion all use it. On a task that is already complete it
+corrects the stored date, and doesn't move a next instance that already exists;
+without it, completing again changes nothing.
+
+Unticked checklist items in the notes come back as a warning, dry run included.
+They don't stop the completion.
+
 ## `ttasks:lint`
 
 Reports what makes a plan go stale without anything failing. Links resolve
@@ -318,6 +346,7 @@ ones the board refuses included:
 | `prefixed-link` | A task link with a folder prefix (`[[Planner/Tasks/a1b2c3-…\|Name]]`), in frontmatter or the body. A bare link with no `\|Name` isn't flagged |
 | `format-drift` | A filename that isn't `{6hex}-{slug}.md`; `cssclasses` without `ttask`; a missing always-written key; a status, priority, area or label that isn't configured; a date that isn't `YYYY-MM-DD`, a time that isn't `HH:MM`, a number that isn't one; a frontmatter link that isn't an aliased `[[wiki-link]]`; a note with no `ttask_name` (the board skips it) |
 | `legacy-keys` | Property names from before the `ttask_` prefix: an old-format note (hidden from the board), or old keys left beside new ones |
+| `stale-completed-date` | A task that isn't complete (a cancelled one included) with a completed date |
 
 Work checks read open tasks only:
 
@@ -334,7 +363,7 @@ tasks links can resolve to), `count` and `by_check`.
 
 **`fix`** repairs what is mechanical: a prefixed task link (frontmatter or
 body) becomes bare, and a frontmatter link with no alias gets the task's name.
-Those issues say `"fix": "ttasks:lint fix"`. The reply lists the repairs under
+A stale completed date is removed. Those issues say `"fix": "ttasks:lint fix"`. The reply lists the repairs under
 `fixed` (each with `from` and `to`), and `issues` is what is left, which needs
 judgement. `fix dry-run` previews the repairs.
 

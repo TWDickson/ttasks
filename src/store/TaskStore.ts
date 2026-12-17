@@ -241,8 +241,8 @@ export class TaskStore {
 
 	// ── Higher-level operations (delegated to TaskWriter) ────────────────────────
 
-	async completeAndRecur(task: Task): Promise<Task | null> {
-		return this.writer.completeAndRecur(task);
+	async completeAndRecur(task: Task, completedOn?: string): Promise<Task | null> {
+		return this.writer.completeAndRecur(task, completedOn);
 	}
 
 	async setStatus(task: Task, newStatus: string): Promise<void> {

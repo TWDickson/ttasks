@@ -79,8 +79,8 @@ export interface CliActions {
 	openTask(path: string): Promise<void>;
 	openCreate(type: Task['type'], prefill: CliCreatePrefill): void;
 	create(input: TaskCreateInput): Promise<Task>;
-	/** Recurrence-aware completion; resolves to the spawned next instance, if any. */
-	complete(task: Task): Promise<Task | null>;
+	/** Recurrence-aware completion; resolves to the spawned next instance, if any. `completedOn` defaults to today. */
+	complete(task: Task, completedOn?: string): Promise<Task | null>;
 	update(path: string, updates: Partial<Task>): Promise<void>;
 	/** `dependency` is a vault path without `.md`. */
 	addDependency(taskPath: string, dependency: string): Promise<void>;

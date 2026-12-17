@@ -78,8 +78,8 @@ describe('computeCompletedOnStatusChange', () => {
 		expect(computeCompletedOnStatusChange(DONE, DONE, DONE, TODAY)).toBeUndefined();
 	});
 
-	it('leaves the field untouched when moving between two non-completion statuses', () => {
-		expect(computeCompletedOnStatusChange('Active', 'Blocked', DONE, TODAY)).toBeUndefined();
+	it('clears a leftover date on any open status, wherever the task came from', () => {
+		expect(computeCompletedOnStatusChange('Active', 'Blocked', DONE, TODAY)).toBeNull();
 	});
 });
 

@@ -25,14 +25,15 @@ export function checklistLinksInBody(body: string): Map<string, boolean> {
 
 export type ChildSyncAction =
 	| { kind: 'complete'; task: Task }
-	| { kind: 'update'; path: string; status: string; completed: string | null };
+	| { kind: 'update'; path: string; status: string; completed: null };
 
 /**
  * What each linked child must do to match its box in the parent's checklist.
  * Checking completes the child (through `completeAndRecur`, so a repeating
  * child spawns its next instance); unchecking a completed child returns it to
  * `fallbackStatus`. Children already in step, unknown paths, and a self-link
- * produce nothing.
+ * produce nothing. A ticked box on a completed child is in step whatever its
+ * date: completing it again would replace the day it was finished.
  */
 export function planChildSync(options: {
 	parentPath: string;
@@ -40,9 +41,8 @@ export function planChildSync(options: {
 	tasksByPath: Map<string, Task>;
 	completionStatus: string;
 	fallbackStatus: string;
-	today: string;
 }): ChildSyncAction[] {
-	const { parentPath, wanted, tasksByPath, completionStatus, fallbackStatus, today } = options;
+	const { parentPath, wanted, tasksByPath, completionStatus, fallbackStatus } = options;
 	const actions: ChildSyncAction[] = [];
 
 	for (const [childPath, checked] of wanted.entries()) {
@@ -50,15 +50,12 @@ export function planChildSync(options: {
 		const child = tasksByPath.get(childPath);
 		if (!child) continue;
 
-		const targetStatus = checked ? completionStatus : (child.status === completionStatus ? fallbackStatus : child.status);
-		const targetCompleted = checked ? today : null;
-		const statusChanged = child.status !== targetStatus;
-		const completedChanged = (child.completed ?? null) !== targetCompleted;
-		if (!statusChanged && !completedChanged) continue;
-
-		actions.push(checked
-			? { kind: 'complete', task: child }
-			: { kind: 'update', path: child.path, status: targetStatus, completed: targetCompleted });
+		const complete = child.status === completionStatus;
+		if (checked) {
+			if (!complete) actions.push({ kind: 'complete', task: child });
+		} else if (complete || child.completed) {
+			actions.push({ kind: 'update', path: child.path, status: complete ? fallbackStatus : child.status, completed: null });
+		}
 	}
 	return actions;
 }

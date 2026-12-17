@@ -5,7 +5,6 @@ import {
 	planChildSync,
 	rewriteParentChecklist,
 } from './checklistSync';
-import { localDateString } from '../utils/dateUtils';
 import { ensureMdExt } from '../utils/pathUtils';
 import { isPathOpenInMarkdownEditor } from '../views/openFileLeaves';
 
@@ -40,7 +39,6 @@ export class ChecklistSyncService {
 			tasksByPath: new Map(this.deps.tasks().map((t) => [t.path, t])),
 			completionStatus: policy.completion,
 			fallbackStatus: policy.initial,
-			today: localDateString(),
 		});
 
 		await Promise.all(actions.map((action) => action.kind === 'complete'

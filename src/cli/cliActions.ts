@@ -36,6 +36,7 @@ import type { RepeatRule } from '../repeat/types';
 import type { Task, TaskCreateInput } from '../types';
 import { addDaysLocal, isIsoDateString } from '../utils/dateUtils';
 import { decideCompletion, nextStartFor } from '../store/completeTask';
+import { untickedChecklistItems } from '../store/recurrenceNotes';
 import { repeatCalendarFromHolidays } from '../repeat/types';
 import { REPEAT_BASES, REPEAT_PRESETS, presetFromText } from '../repeat/presets';
 import { repeatFromContract } from '../integration/repeatContract';
@@ -400,6 +401,12 @@ function warningsFor(ctx: CliContext, before: Task | null, after: Task): string[
 	return warnings;
 }
 
+/** What completing a task might overlook. It never stops the completion. */
+function completionWarnings(task: Task): string[] {
+	const unticked = untickedChecklistItems(task.notes);
+	return unticked ? [`${unticked} unticked checklist item${unticked === 1 ? '' : 's'} in the notes.`] : [];
+}
+
 // ── Plans ─────────────────────────────────────────────────────────────────────
 
 type Verb = 'created' | 'updated' | 'completed';
@@ -451,11 +458,11 @@ function reread(actions: CliActions, task: Task, written: Partial<Task>): Task {
 const PENDING_PATH = (label: string) => `(${label}).md`;
 
 /** A completion preview: the task done, plus the next instance a repeat spawns. */
-function completion(task: Task, ctx: CliContext): { updates: Partial<Task>; next: Task | null } {
+function completion(task: Task, ctx: CliContext, completedOn: string = ctx.today): { updates: Partial<Task>; next: Task | null } {
 	const holidays = ctx.derivedContext.calendarConfig;
 	const decision = decideCompletion(task, {
 		completionStatus: ctx.statusPolicy.completion,
-		today: ctx.today,
+		completedOn,
 		allTasks: ctx.tasks,
 		calendar: repeatCalendarFromHolidays(holidays?.holidays ?? [], holidays?.recurringHolidays ?? []),
 	});
@@ -467,7 +474,7 @@ function completion(task: Task, ctx: CliContext): { updates: Partial<Task>; next
 			path: PENDING_PATH('next instance'),
 			status: ctx.statusPolicy.initial,
 			due_date: decision.nextDue,
-			start_date: nextStartFor(task, decision.nextDue, ctx.today),
+			start_date: nextStartFor(task, decision.nextDue, completedOn),
 			depends_on: [],
 			blocks: [],
 			completed: null,
@@ -721,7 +728,7 @@ function planUpdateOne(params: CliParams, ctx: CliContext, task: Task): WritePla
 		after,
 		next,
 		changed,
-		warnings: warningsFor(ctx, task, after),
+		warnings: [...warningsFor(ctx, task, after), ...(completing ? completionWarnings(after) : [])],
 		rewritten: fields.rewritten,
 		showsNotes: fields.notes !== undefined,
 		apply: async (actions) => {
@@ -764,18 +771,42 @@ function planUpdate(params: CliParams, ctx: CliContext): WritePlan[] {
 
 // ── ttasks:complete ───────────────────────────────────────────────────────────
 
-function planCompleteOne(ctx: CliContext, task: Task): WritePlan {
+/** `completed-date=`: when the work was really finished. Never in the future. */
+function completedDateParam(params: CliParams, ctx: CliContext): string | undefined {
+	const date = dateParam(params, 'completed-date', ctx, false) ?? undefined;
+	if (date && date > ctx.today) {
+		throw new CliArgumentError(`completed-date=${params['completed-date']} is in the future (today is ${ctx.today})`);
+	}
+	return date;
+}
+
+function planCompleteOne(ctx: CliContext, task: Task, completedOn?: string): WritePlan {
 	const base = { warnings: [], rewritten: [], showsNotes: false };
-	if (task.is_complete) return { ...base, after: task, next: null, changed: false, apply: async () => ({ main: task }) };
-	const done = completion(task, ctx);
+	if (task.is_complete) {
+		// Completing again changes nothing, but a date given outright corrects the stored one.
+		if (!completedOn || completedOn === task.completed) return { ...base, after: task, next: null, changed: false, apply: async () => ({ main: task }) };
+		const updates = { completed: completedOn };
+		return {
+			...base,
+			after: { ...task, ...updates },
+			next: null,
+			changed: true,
+			apply: async (actions) => {
+				await actions.update(task.path, updates);
+				return { main: reread(actions, task, updates) };
+			},
+		};
+	}
+	const done = completion(task, ctx, completedOn);
 	return {
 		...base,
+		warnings: completionWarnings(task),
 		after: { ...task, ...done.updates, is_complete: true, is_cancelled: false },
 		next: done.next,
 		changed: true,
 		apply: async (actions) => {
-			const spawned = await actions.complete(task);
-			return { main: reread(actions, task, { status: ctx.statusPolicy.completion }), next: spawned };
+			const spawned = await actions.complete(task, completedOn);
+			return { main: reread(actions, task, done.updates), next: spawned };
 		},
 	};
 }
@@ -853,7 +884,13 @@ const UPDATE_FLAGS: Record<string, FlagSpec> = {
 	'dry-run': DRY_RUN_FLAG,
 	format: FORMAT_FLAG('json|text'),
 };
-const COMPLETE_FLAGS: Record<string, FlagSpec> = { id: BATCH_ID_FLAG, path: PATH_FLAG, 'dry-run': DRY_RUN_FLAG, format: FORMAT_FLAG('json|text') };
+const COMPLETE_FLAGS: Record<string, FlagSpec> = {
+	id: BATCH_ID_FLAG,
+	path: PATH_FLAG,
+	'completed-date': { value: '<YYYY-MM-DD|today>', description: 'When it was really finished (default today, never in the future). On a completed task, corrects the date' },
+	'dry-run': DRY_RUN_FLAG,
+	format: FORMAT_FLAG('json|text'),
+};
 
 export const ACTION_COMMANDS: readonly CliCommand[] = [
 	{
@@ -884,6 +921,9 @@ export const ACTION_COMMANDS: readonly CliCommand[] = [
 		id: 'ttasks:complete',
 		description: 'Mark one task or several complete. A repeating task spawns its next instance, as from the board.',
 		flags: COMPLETE_FLAGS,
-		run: writeCommand('completed', (params, ctx) => planBatch(ctx, tasksFromParams(params, ctx), planCompleteOne)),
+		run: writeCommand('completed', (params, ctx) => {
+			const completedOn = completedDateParam(params, ctx);
+			return planBatch(ctx, tasksFromParams(params, ctx), (working, task) => planCompleteOne(working, task, completedOn));
+		}),
 	},
 ];

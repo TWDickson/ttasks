@@ -22,16 +22,15 @@ export function computeStatusChanged(
 }
 
 /**
- * Derives the `completed` date to write when a task's status transitions
- * into or out of the completion status.
+ * Derives the `completed` date to write with a status: only a complete task has
+ * one.
  *
- * - Transition **into** completion → returns `today` (stamp completion date).
- * - Transition **out of** completion → returns `null` (clear stale date).
- * - Status not changing, not being updated, or moving between two non-completion
- *   statuses → returns `undefined` (leave `completed` untouched).
- *
- * Callers should only apply the result when the update does not explicitly set
- * `completed` — an explicit value always wins.
+ * - Transition **into** completion → `today` (stamp the completion date), unless
+ *   the update sets `completed` itself; the caller checks that.
+ * - Any **other** status → `null`, whatever the previous one was. A date left by
+ *   a hand edit or an older version goes with the next status change, and an
+ *   update that names a date beside an open status doesn't get to keep it.
+ * - Status not being updated, or already complete → `undefined` (leave it).
  */
 export function computeCompletedOnStatusChange(
 	previousStatus: string | undefined,
@@ -39,11 +38,9 @@ export function computeCompletedOnStatusChange(
 	completionStatus: string,
 	today: string,
 ): string | null | undefined {
-	if (nextStatus === undefined) return undefined;       // status not being updated
-	if (nextStatus === previousStatus) return undefined;  // status unchanged
-	if (nextStatus === completionStatus) return today;    // transitioned into completion
-	if (previousStatus === completionStatus) return null; // transitioned out of completion
-	return undefined;                                     // neither in nor out of completion
+	if (nextStatus === undefined) return undefined;
+	if (nextStatus !== completionStatus) return null;
+	return previousStatus === completionStatus ? undefined : today;
 }
 
 /**

@@ -110,9 +110,10 @@ import { localDateString, resolveWeekStart, type WeekStart } from '../utils/date
 	async function batchComplete(): Promise<void> {
 		const nextSelection = await runBatchComplete({
 			selectedPaths: $selectedPaths,
-			completionStatus: host.statusPolicy.completion,
-			today: localDateString(),
-			updateTask: (path, updates) => host.taskStore.update(path, updates),
+			completeTask: async (path) => {
+				const task = host.taskStore.getByPath(path);
+				if (task) await host.taskStore.setStatus(task, host.statusPolicy.completion);
+			},
 			clearSelection,
 		});
 		selectedPaths.set(nextSelection);

@@ -1006,7 +1006,7 @@ export default class TTasksPlugin extends Plugin implements BoardHost, DetailHos
 			openTask: (path) => this.taskStore.openDetail(path),
 			openCreate: (type, prefill) => { new CreateTaskModal(this.app, this, type, { prefill }).open(); },
 			create: (input) => this.taskStore.create(input),
-			complete: (task) => this.taskStore.completeAndRecur(task),
+			complete: (task, completedOn) => this.taskStore.completeAndRecur(task, completedOn),
 			update: (path, updates) => this.taskStore.update(path, updates),
 			addDependency: (taskPath, dependency) => this.taskStore.addDependency(taskPath, dependency),
 			removeDependency: (taskPath, dependency) => this.taskStore.removeDependency(taskPath, dependency),

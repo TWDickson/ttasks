@@ -240,6 +240,16 @@ describe('ttasks:lint fix', () => {
 		]);
 	});
 
+	it('finds and clears a completed date on a task that isn\'t complete', async () => {
+		const held = task({ id: 'aaa999', name: 'Held', status: 'Hold', completed: '2026-10-14', blocked_reason: 'Vendor' });
+		const finished = task({ id: 'bbb999', name: 'Finished', status: 'Completed', is_complete: true, completed: '2026-10-14' });
+		const updates: unknown[] = [];
+		const actions = { update: async (path: string, change: unknown) => { updates.push([path, change]); } } as never;
+		const out = JSON.parse(await lint.run({ check: 'stale-completed-date', fix: 'true' }, context([held, finished], []), actions));
+		expect(out.fixed).toEqual([expect.objectContaining({ check: 'stale-completed-date', ref: 'aaa999', from: '2026-10-14', to: null })]);
+		expect(updates).toEqual([[held.path, { completed: null }]]);
+	});
+
 	it('previews with dry-run, and points a mechanical issue at fix', async () => {
 		const { calls, actions } = fake();
 		const out = JSON.parse(await lint.run({ fix: 'true', 'dry-run': 'true' }, context([project, dep, messy], notes), actions));

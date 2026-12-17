@@ -35,7 +35,7 @@ function makeTask(overrides: Partial<Task> = {}): Task {
 	};
 }
 
-const DEPS = { completionStatus: 'Done', today: '2026-04-16' };
+const DEPS = { completionStatus: 'Done', completedOn: '2026-04-16' };
 const WEEKLY: RepeatRule = { every: 1, unit: 'week' };
 const MONTHLY_31: RepeatRule = { every: 1, unit: 'month', monthday: 31 };
 
@@ -83,6 +83,14 @@ describe('decideCompletion', () => {
 		it('a completion-based rule advances from today, not the due date', () => {
 			const task = makeTask({ repeat: { every: 1, unit: 'month', basis: 'completion' }, due_date: '2026-01-31' });
 			expect(decideCompletion(task, { ...DEPS, allTasks: [task] })).toMatchObject({ kind: 'complete-and-recur', nextDue: '2026-05-16' });
+		});
+	});
+
+	it('work logged late repeats from when it was finished, and stamps that day', () => {
+		const late = { ...DEPS, completedOn: '2026-04-10' };
+		const done = makeTask({ due_date: '2026-04-08', repeat: { every: 1, unit: 'week', basis: 'completion' } as Task['repeat'] });
+		expect(decideCompletion(done, { ...late, allTasks: [done] })).toMatchObject({
+			kind: 'complete-and-recur', nextDue: '2026-04-17', updates: { completed: '2026-04-10' },
 		});
 	});
 

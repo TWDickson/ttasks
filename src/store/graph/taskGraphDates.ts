@@ -53,7 +53,20 @@ export interface ResolvedTaskDate {
 	 *  date, when its original plan has already run out: the finish that plan
 	 *  gave. Projections restart from today, so this is the only trace of the slip. */
 	slippedFrom?: Date;
+	/** What the start follows from. Absent on finished work. */
+	startSetBy?: StartSetBy;
 }
+
+/**
+ * Why unfinished work starts when it does:
+ * - `chain`: the day after the latest of its dependencies; `paths` are the
+ *   dependencies that finish last, so the ones to chase.
+ * - `start_date`: its own "not before" date. `today`: nothing holds it back.
+ * - `due_date`: counted back from its deadline. `started`: it has begun.
+ */
+export type StartSetBy =
+	| { kind: 'chain'; paths: string[] }
+	| { kind: 'start_date' | 'today' | 'due_date' | 'started' };
 
 /** The status names the schedule depends on (`StatusPolicy`). */
 export interface ScheduleStatuses {
@@ -265,13 +278,19 @@ function resolveCompleted(task: Task, chainStart: Date | null, calendar: Working
 	const completed = parseIsoDate(task.completed);
 	const start = explicitStart ?? chainStart ?? due ?? completed;
 	if (!start) return null;
-	const end = completed ?? due ?? addCalendarDays(start, durationOf(task) - 1, calendar);
-	return { start, end: end < start ? start : end, isInferred: !explicitStart && !!chainStart, tentative: false };
+	const isInferred = !explicitStart && !!chainStart;
+	// The day it was finished is a fact; a start after it (stamped when someone
+	// got round to updating the task, or worked out from its chain) is not.
+	if (completed) return { start: completed < start ? completed : start, end: completed, isInferred, tentative: false };
+	const end = due ?? addCalendarDays(start, durationOf(task) - 1, calendar);
+	return { start, end: end < start ? start : end, isInferred, tentative: false };
 }
 
 interface OpenTaskPosition {
 	/** The first working day after every dependency, or null with none. */
 	chainStart: Date | null;
+	/** The dependencies that finish last, which is what sets `chainStart`. */
+	lastDependencies: string[];
 	hasOpenDependency: boolean;
 	hasOpenDependent: boolean;
 	tentative: boolean;
@@ -292,11 +311,17 @@ function resolveOpen(task: Task, at: OpenTaskPosition, calendar: WorkingCalendar
 	if (!hasFinish && (task.type === 'project' || (!explicitStart && !started))) return null;
 
 	let start: Date;
+	let startSetBy: StartSetBy;
 	if (started) {
+		startSetBy = { kind: 'started' };
 		const changed = parseIsoDate(task.status_changed);
 		start = [explicitStart, changed].find((date) => date && date <= today) ?? today;
 	} else {
-		start = onWorkingDay(latest(chainStart, explicitStart, today)!, calendar);
+		const from = latest(chainStart, explicitStart, today)!;
+		start = onWorkingDay(from, calendar);
+		startSetBy = from.getTime() === today.getTime() ? { kind: 'today' }
+			: from.getTime() === chainStart?.getTime() ? { kind: 'chain', paths: at.lastDependencies }
+			: { kind: 'start_date' };
 	}
 	const finish = latest(addCalendarDays(start, days - 1, calendar), started ? today : null)!;
 
@@ -304,7 +329,10 @@ function resolveOpen(task: Task, at: OpenTaskPosition, calendar: WorkingCalendar
 	if (dueOnly) {
 		// Only a deadline: draw the work leading up to it, not from today until it.
 		const lead = addCalendarDays(due, -(days - 1), calendar);
-		if (lead > start) start = lead;
+		if (lead > start) {
+			start = lead;
+			startSetBy = { kind: 'due_date' };
+		}
 	}
 
 	const resolved: ResolvedTaskDate = {
@@ -312,6 +340,7 @@ function resolveOpen(task: Task, at: OpenTaskPosition, calendar: WorkingCalendar
 		end: latest(due, finish)!,
 		isInferred: !started && !dueOnly && start.getTime() !== explicitStart?.getTime(),
 		tentative,
+		startSetBy,
 	};
 
 	if (due && finish > due) {
@@ -385,6 +414,7 @@ export function resolveTaskDates(
 			? resolveCompleted(task, chainStart, calendar)
 			: resolveOpen(task, {
 				chainStart,
+				lastDependencies: deps.filter((dep) => resolved.get(dep)?.end.getTime() === latestDepEnd?.getTime()),
 				hasOpenDependency: deps.some((dep) => !taskByPath.get(dep)!.is_complete),
 				hasOpenDependent: (dependentsOf.get(path) ?? []).some((dep) => !isClosed(taskByPath.get(dep)!)),
 				tentative: parked.has(task.status) || deps.some((dep) => resolved.get(dep)?.tentative),

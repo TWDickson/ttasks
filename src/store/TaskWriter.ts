@@ -106,6 +106,7 @@ export class TaskWriter {
 		const full: Task = {
 			...input,
 			start_date: computeStartOnStatusChange(undefined, input.status, policy.start, input.start_date, today) ?? input.start_date,
+			completed: input.status === policy.completion ? input.completed : null,
 			depends_on: sanitizedDependsOn,
 			id: shortId,
 			slug,
@@ -187,20 +188,17 @@ export class TaskWriter {
 					}
 				}
 
-				// Derive the completion date from status transitions unless the
-				// caller supplied an explicit `completed` value (which wins).
-				if (!('completed' in updates)) {
-					const completionStatus = this.plugin.statusPolicy.completion;
-					const nextCompleted = computeCompletedOnStatusChange(
-						previousStatus,
-						updates.status,
-						completionStatus,
-						today,
-					);
-					if (nextCompleted !== undefined) {
-						writeStoredField(fm, 'completed', nextCompleted);
-						derivedCompleted = nextCompleted;
-					}
+				// Derive the completion date from the status. An explicit `completed`
+				// wins over the stamp, but never stays beside an open status.
+				const nextCompleted = computeCompletedOnStatusChange(
+					previousStatus,
+					updates.status,
+					this.plugin.statusPolicy.completion,
+					today,
+				);
+				if (nextCompleted === null || (nextCompleted !== undefined && !('completed' in updates))) {
+					writeStoredField(fm, 'completed', nextCompleted);
+					derivedCompleted = nextCompleted;
 				}
 			});
 		} catch (error) {
@@ -388,15 +386,22 @@ export class TaskWriter {
 		await this.update(task.path, { status: newStatus });
 	}
 
-	async completeAndRecur(task: Task): Promise<Task | null> {
+	/**
+	 * Complete `task`, spawning a repeating task's next instance (returned).
+	 * `completedOn` is when the work was really finished; default today. A task
+	 * that is already complete is left alone: its date is when it was finished,
+	 * not when its box was last ticked.
+	 */
+	async completeAndRecur(task: Task, completedOn?: string): Promise<Task | null> {
 		if (!this.writesAllowed()) return null;
+		if (task.is_complete) return null;
 		const today = localDateString();
 		const completionStatus = this.plugin.statusPolicy.completion;
 
 		const { holidays, recurringHolidays } = splitHolidayCalendar(this.plugin.settings.holidays);
 		const decision = decideCompletion(task, {
 			completionStatus,
-			today,
+			completedOn: completedOn ?? today,
 			allTasks: get(this.tasks),
 			calendar: repeatCalendarFromHolidays(holidays, recurringHolidays),
 		});
@@ -406,7 +411,7 @@ export class TaskWriter {
 		if (decision.kind !== 'complete-and-recur') return null;
 
 		const nextDue   = decision.nextDue;
-		const nextStart = nextStartFor(task, nextDue, today);
+		const nextStart = nextStartFor(task, nextDue, completedOn ?? today);
 		const firstStatus = this.plugin.statusPolicy.initial;
 
 		const nextInput: TaskCreateInput = {

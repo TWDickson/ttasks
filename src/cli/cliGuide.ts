@@ -17,11 +17,13 @@ import type { ExportedTask } from '../integration/taskJsonExport';
 import { EMPTY_EXPORT_CRITERIA, filterTasksForExport } from '../integration/taskExportFilter';
 import {
 	FORMAT_FLAG, WEEKDAYS, canonical, exportAll, guarded, knownAreas, listParam, outputFormat, positiveInt,
-	pretty, resolveOne, stripMd, taskFromParams, textLine, weekdayName,
+	pretty, resolveOne, stripMd, tasksFromParams, textLine, weekdayName,
 	type CliCommand, type CliContext, type CliParams,
 } from './cliCore';
 import { isClosed } from '../utils/taskClosed';
 import { isTaskReady } from '../query/taskReadiness';
+import { buildTaskSchedule, type ResolvedTaskDate } from '../store/taskSchedule';
+import { formatDateISO } from '../utils/dateUtils';
 
 // ── ttasks:context ────────────────────────────────────────────────────────────
 
@@ -216,6 +218,74 @@ interface WaitNode {
 
 const MAX_DEPTH = 8;
 
+/** A sentence ending in someone else's text: add the full stop only if it lacks one. */
+const sentence = (text: string): string => (/[.!?…]$/.test(text.trim()) ? text.trim() : `${text.trim()}.`);
+
+interface DateSetter {
+	ref: string;
+	name: string;
+	status: string;
+	finishes: string;
+}
+
+/**
+ * Why an open task's dates are what they are, from the schedule's own record
+ * (`startSetBy`): nothing about scheduling is decided here. `start_set_by` is the
+ * dependency (or several finishing the same day) that sets the start, and
+ * `chase` follows those back to the unfinished work the date really rests on.
+ */
+function explainDates(task: Task, ctx: CliContext, schedule: Map<string, ResolvedTaskDate>) {
+	const dates = schedule.get(task.path);
+	const setBy = dates?.startSetBy;
+	if (!dates || !setBy || isClosed(task)) return null;
+	const byPath = new Map(ctx.tasks.map((entry) => [entry.path, entry]));
+	const start = formatDateISO(dates.start);
+	const end = formatDateISO(dates.end);
+	const setter = (path: string): DateSetter[] => {
+		const entry = byPath.get(path);
+		const finish = schedule.get(path)?.end;
+		return entry && finish ? [{ ref: entry.id, name: entry.name, status: entry.status, finishes: formatDateISO(finish) }] : [];
+	};
+
+	const direct = setBy.kind === 'chain' ? setBy.paths.flatMap(setter) : [];
+	const roots = new Map<string, DateSetter>();
+	const seen = new Set<string>();
+	const walk = (path: string): void => {
+		if (seen.has(path)) return;
+		seen.add(path);
+		const entry = byPath.get(path);
+		if (!entry || isClosed(entry)) return;
+		const upstream = schedule.get(path)?.startSetBy;
+		const open = upstream?.kind === 'chain' ? upstream.paths.filter((dep) => !isClosed(byPath.get(dep)!)) : [];
+		if (open.length) open.forEach(walk);
+		else for (const root of setter(path)) roots.set(path, root);
+	};
+	if (setBy.kind === 'chain') setBy.paths.forEach(walk);
+
+	const named = (entry: DateSetter) => `${entry.name} (${entry.ref})`;
+	const finished = direct.every((entry) => ctx.tasks.some((other) => other.id === entry.ref && other.is_complete));
+	const startBecause = {
+		chain: `${direct.map(named).join(' and ')} ${finished ? 'finished' : direct.length === 1 ? 'finishes' : 'finish'} ${direct[0]?.finishes ?? ''}`,
+		start_date: `its start date is ${task.start_date}`,
+		due_date: `it is due ${task.due_date}, counting back its estimate`,
+		started: 'it has started',
+		today: 'nothing holds it back, and unfinished work is planned from today',
+	}[setBy.kind];
+
+	const days = task.estimated_days && task.estimated_days > 0 ? task.estimated_days : null;
+	const effort = days ? `${days} working day${days === 1 ? '' : 's'} of work` : 'no estimate, so one day of work';
+	const endBecause = dates.atRiskFinish ? `${effort}; that is after its due date ${task.due_date}`
+		: task.due_date ? `its due date is ${task.due_date}`
+			: effort;
+	const chase = [...roots.values()];
+	return {
+		start: { date: start, set: setBy.kind === 'start_date' || (setBy.kind === 'started' && task.start_date === start), because: startBecause },
+		finish: { date: end, set: task.due_date === end, because: endBecause },
+		...(direct.length ? { start_set_by: direct } : {}),
+		...(chase.length ? { chase } : {}),
+	};
+}
+
 /** The unfinished chain a task waits on, as a tree. Shared subtrees repeat; loops stop. */
 function waitTree(task: Task, byPath: Map<string, Task>, shaped: Map<string, ExportedTask>, seen: Set<string>, depth: number): WaitNode[] {
 	if (depth >= MAX_DEPTH) return [];
@@ -240,11 +310,12 @@ export function explainTask(ctx: CliContext, task: Task) {
 	const byPath = new Map(ctx.tasks.map((entry) => [stripMd(entry.path), entry]));
 	const { block, hold, future } = ctx.statusPolicy;
 	const reasons: string[] = [];
+	const dates = explainDates(task, ctx, buildTaskSchedule(ctx.tasks, ctx.derivedContext));
 
 	if (task.is_complete) reasons.push(`It is complete (${task.status}${task.completed ? `, ${task.completed}` : ''}).`);
 	else if (task.is_cancelled) reasons.push(`It is closed without being done (${task.status}).`);
 	if (task.status === block || (hold && task.status === hold)) {
-		reasons.push(`Its status is ${task.status}${task.blocked_reason ? `: ${task.blocked_reason}` : ', with no reason given'}.`);
+		reasons.push(sentence(`Its status is ${task.status}${task.blocked_reason ? `: ${task.blocked_reason}` : ', with no reason given'}`));
 	} else if (task.status === future) reasons.push(`Its status is ${task.status}.`);
 	if (view.impeded) reasons.push(`It is impeded (${view.impeded}) by ${(view.impeded_by ?? []).join(', ') || 'an upstream task'}. Clear that, not this task.`);
 	if (view.in_cycle) reasons.push('It is in a dependency loop, so it has no schedule. Remove one of the dependencies.');
@@ -255,7 +326,11 @@ export function explainTask(ctx: CliContext, task: Task) {
 		if (notBefore) reasons.push(`Its start date is ${notBefore}.`);
 		const startsOn = view.scheduled_start;
 		if (waitingOn.length && startsOn && startsOn > (notBefore ?? ctx.today)) {
-			reasons.push(`The schedule starts it on ${startsOn}, when the work before it is done${view.tentative ? ' (tentative: if the parked work were picked up today)' : ''}.`);
+			const from = dates?.start_set_by ? `after ${dates.start.because}` : 'when the work before it is done';
+			reasons.push(`The schedule starts it on ${startsOn}, ${from}${view.tentative ? ' (tentative: if the parked work were picked up today)' : ''}.`);
+			// Only worth saying when it is further back than the dependency just named.
+			const chase = (dates?.chase ?? []).filter((root) => !dates?.start_set_by?.some((direct) => direct.ref === root.ref));
+			if (chase.length) reasons.push(`That rests on ${chase.map((root) => `${root.name} (${root.ref}, ${root.status})`).join(' and ')}.`);
 		}
 	}
 
@@ -273,6 +348,7 @@ export function explainTask(ctx: CliContext, task: Task) {
 		...(view.scheduled_end ? { scheduled_end: view.scheduled_end } : {}),
 		...(view.projected ? { projected: true } : {}),
 		...(view.tentative ? { tentative: true } : {}),
+		...(dates ? { dates } : {}),
 		...(unblocks.length ? { unblocks } : {}),
 	};
 }
@@ -284,18 +360,27 @@ function treeLines(nodes: WaitNode[], indent: string): string[] {
 	]);
 }
 
+function whyLines(answer: ReturnType<typeof explainTask>): string[] {
+	const { task, dates } = answer;
+	const dated = (label: string, part: { date: string; set: boolean; because: string }) =>
+		`  ${label} ${part.date} (${part.set ? 'set' : answer.tentative ? 'tentative' : 'projected'}): ${part.because}`;
+	return [
+		`${task.ref}  ${task.name}: ${answer.ready ? 'ready' : 'not ready'}`,
+		...answer.reasons.map((reason) => `  ${reason}`),
+		...(dates ? [dated('Starts', dates.start), dated('Finishes', dates.finish)] : []),
+		...(answer.waiting_on ? ['Waiting on:', ...treeLines(answer.waiting_on, '  ')] : []),
+		...(answer.unblocks ? [`Finishing it unblocks: ${answer.unblocks.join(', ')}`] : []),
+	];
+}
+
+/** One task answers as itself; `id=a,b` answers with a `tasks` list. */
 function runWhy(params: CliParams, ctx: CliContext): string {
 	const format = outputFormat(params, ['json', 'text'] as const);
 	return guarded(format, () => {
-		const task = taskFromParams(params, ctx);
-		const answer = explainTask(ctx, task);
-		if (format === 'json') return pretty(answer);
-		return [
-			`${task.id}  ${task.name}: ${answer.ready ? 'ready' : 'not ready'}`,
-			...answer.reasons.map((reason) => `  ${reason}`),
-			...(answer.waiting_on ? ['Waiting on:', ...treeLines(answer.waiting_on, '  ')] : []),
-			...(answer.unblocks ? [`Finishing it unblocks: ${answer.unblocks.join(', ')}`] : []),
-		].join('\n');
+		const answers = tasksFromParams(params, ctx).map((task) => explainTask(ctx, task));
+		if (format === 'text') return answers.map((answer) => whyLines(answer).join('\n')).join('\n\n');
+		if (answers.length === 1) return pretty(answers[0]);
+		return pretty({ today: ctx.today, tasks: answers.map(({ today: _today, ...answer }) => answer) });
 	});
 }
 
@@ -323,9 +408,9 @@ export function guideCommands(all: () => readonly CliCommand[]): CliCommand[] {
 		},
 		{
 			id: 'ttasks:why',
-			description: 'Why a task can or can\'t be worked on: its status, what it waits on, when the schedule starts it.',
+			description: 'Why a task can or can\'t be worked on: its status, what it waits on, and what sets its dates.',
 			flags: {
-				id: { value: '<hash|name>', description: 'The task: its hash (or a unique prefix), or its exact name' },
+				id: { value: '<hash|name>[,…]', description: 'The task, or several: its hash (or a unique prefix), or its exact name' },
 				path: { value: '<vault path>', description: 'Alternatively, the task note\'s vault path' },
 				format: FORMAT_FLAG('json|text'),
 			},

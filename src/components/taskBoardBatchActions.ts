@@ -1,16 +1,13 @@
-import type { Task } from '../types';
-
 export interface BatchCompleteDeps {
 	selectedPaths: Set<string>;
-	completionStatus: string;
-	today: string;
-	updateTask: (path: string, updates: Partial<Task>) => Promise<void>;
+	/** Recurrence-aware, and a no-op on a task that is already complete. */
+	completeTask: (path: string) => Promise<void>;
 	clearSelection: () => Set<string>;
 }
 
 export async function runBatchComplete(deps: BatchCompleteDeps): Promise<Set<string>> {
 	for (const path of deps.selectedPaths) {
-		await deps.updateTask(path, { status: deps.completionStatus, completed: deps.today });
+		await deps.completeTask(path);
 	}
 	return deps.clearSelection();
 }

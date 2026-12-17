@@ -9,3 +9,8 @@ export function resetChecklistCompletionInNotes(notes: string): string {
 
 	return notes.replace(/^([ \t]*(?:[-*+]|\d+\.)\s+\[)(x|X)(\])/gm, '$1 $3');
 }
+
+/** How many checklist items in `notes` are still unticked, in the same list forms. */
+export function untickedChecklistItems(notes: string): number {
+	return notes.match(/^[ \t]*(?:[-*+]|\d+\.)\s+\[ \]/gm)?.length ?? 0;
+}
