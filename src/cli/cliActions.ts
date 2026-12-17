@@ -418,7 +418,7 @@ function completionWarnings(task: Task): string[] {
 
 // ── Plans ─────────────────────────────────────────────────────────────────────
 
-type Verb = 'created' | 'updated' | 'completed';
+export type Verb = 'created' | 'updated' | 'completed';
 
 interface Applied {
 	/** The task as written, with any links the store hasn't re-read yet. */
@@ -427,8 +427,15 @@ interface Applied {
 	next?: Task | null;
 }
 
-interface WritePlan {
-	/** The task as it will be. For a create, a placeholder with ref `new`. */
+export interface WritePlan {
+	/** What this plan does, in a `ttasks:apply` that mixes them. */
+	verb?: Verb;
+	/**
+	 * The same plan worked out again as it's about to be written. `created` maps the
+	 * placeholder refs of tasks created earlier in the run to their real ones.
+	 */
+	replan?(ctx: CliContext, created: ReadonlyMap<string, string>): WritePlan;
+	/** The task as it will be. For a create, a placeholder with ref `new` (`new1`, `new2`… in an apply). */
 	after: Task;
 	/** A preview of a repeat's next instance, ref `new`. */
 	next?: Task | null;
@@ -480,7 +487,7 @@ function completion(task: Task, ctx: CliContext, completedOn: string = ctx.today
 			...task,
 			id: 'new',
 			slug: 'new',
-			path: PENDING_PATH('next instance'),
+			path: PENDING_PATH(`next instance of ${task.id}`),
 			status: ctx.statusPolicy.initial,
 			due_date: decision.nextDue,
 			start_date: nextStartFor(task, decision.nextDue, completedOn),
@@ -497,7 +504,7 @@ function completion(task: Task, ctx: CliContext, completedOn: string = ctx.today
 }
 
 /** Preview or apply plans, and report them with their combined impact on the rest of the graph. */
-async function runPlans(verb: Verb, plans: WritePlan[], params: CliParams, ctx: CliContext, actions: CliActions, format: 'json' | 'text'): Promise<string> {
+export async function runPlans(verb: Verb | 'applied', plans: WritePlan[], params: CliParams, ctx: CliContext, actions: CliActions, format: 'json' | 'text'): Promise<string> {
 	const dryRun = flagParam(params, 'dry-run');
 	const changed = plans.filter((plan) => plan.changed);
 	const overlay = (applied: Applied[]) => applied.flatMap((entry) => [entry.main, ...(entry.next ? [entry.next] : [])]);
@@ -509,12 +516,16 @@ async function runPlans(verb: Verb, plans: WritePlan[], params: CliParams, ctx: 
 			after = withTasks(ctx, overlay(results));
 		} else {
 			const done: string[] = [];
+			const created = new Map<string, string>();
 			results = [];
-			for (const plan of plans) {
-				if (!plan.changed) { results.push({ main: plan.after }); continue; }
+			for (const planned of plans) {
 				try {
-					results.push(await plan.apply(actions));
-					done.push(plan.after.id);
+					const plan = planned.replan?.(withTasks(actions.snapshot(), overlay(results)), created) ?? planned;
+					if (!plan.changed) { results.push({ main: plan.after }); continue; }
+					const applied = await plan.apply(actions);
+					results.push(applied);
+					done.push(applied.main.id);
+					if (plan.verb === 'created') created.set(planned.after.id, applied.main.id);
 				} catch (error) {
 					const message = error instanceof Error ? error.message : String(error);
 					throw new Error(done.length ? `${message}. Already written: ${done.join(', ')}` : message);
@@ -526,8 +537,8 @@ async function runPlans(verb: Verb, plans: WritePlan[], params: CliParams, ctx: 
 	const changedPaths = new Set(plans.flatMap((plan, index) => [plan.after.path, ...overlay([results[index]]).map((task) => task.path)]));
 	const impact = changed.length ? impactOf(ctx, after, changedPaths) : [];
 	const shownImpact = impact.slice(0, IMPACT_LIMIT);
-	const warnings = plans.flatMap((plan) => plan.warnings.map((message) => ({ ref: plan.after.id, message })));
-	const rewritten = plans.flatMap((plan) => plan.rewritten.map((entry) => ({ ref: plan.after.id, ...entry })));
+	const warnings = plans.flatMap((plan, index) => plan.warnings.map((message) => ({ ref: results[index].main.id, message })));
+	const rewritten = plans.flatMap((plan, index) => plan.rewritten.map((entry) => ({ ref: results[index].main.id, ...entry })));
 	const spawned = results.flatMap((entry) => (entry.next ? [entry.next] : []));
 
 	if (format === 'json') {
@@ -536,7 +547,7 @@ async function runPlans(verb: Verb, plans: WritePlan[], params: CliParams, ctx: 
 			...(dryRun ? { dry_run: true } : {}),
 			verb,
 			changed: changed.length > 0,
-			tasks: plans.map((plan, index) => ({ ...described(results[index].main, after, plan.showsNotes), changed: plan.changed })),
+			tasks: plans.map((plan, index) => ({ ...(plan.verb ? { verb: plan.verb } : {}), ...described(results[index].main, after, plan.showsNotes), changed: plan.changed })),
 			...(spawned.length || verb === 'completed' ? { spawned: spawned.map((task) => described(task, after)) } : {}),
 			...(rewritten.length ? { links_made_bare: rewritten } : {}),
 			...(warnings.length ? { warnings } : {}),
@@ -545,11 +556,11 @@ async function runPlans(verb: Verb, plans: WritePlan[], params: CliParams, ctx: 
 		});
 	}
 
-	const label = { created: 'Created', updated: 'Updated', completed: 'Completed' }[verb];
+	const labels = { created: 'Created', updated: 'Updated', completed: 'Completed', applied: 'Applied' };
 	const lines: string[] = [];
 	plans.forEach((plan, index) => {
 		const main = results[index].main;
-		lines.push(`${plan.changed ? label : 'Unchanged'}  ${describedLine(main, after)}`);
+		lines.push(`${plan.changed ? labels[plan.verb ?? verb] : 'Unchanged'}  ${describedLine(main, after)}`);
 		if (main.labels.length) lines.push(`  labels: ${main.labels.join(', ')}`);
 		if (plan.showsNotes) lines.push('  notes:', ...(main.notes || '(empty)').split('\n').map((line) => `    ${line}`));
 	});
@@ -651,13 +662,13 @@ function buildCreate(params: CliParams, ctx: CliContext): { input: TaskCreateInp
 	return { input, rewritten: fields.rewritten };
 }
 
-function planCreate(params: CliParams, ctx: CliContext): WritePlan {
+export function planCreate(params: CliParams, ctx: CliContext, ref = 'new'): WritePlan {
 	const { input, rewritten } = buildCreate(params, ctx);
 	const placeholder: Task = asStored({
 		...input,
-		id: 'new',
-		slug: 'new',
-		path: PENDING_PATH('new task'),
+		id: ref,
+		slug: ref,
+		path: PENDING_PATH(`${ref} task`),
 		blocks: [],
 		status_changed: ctx.today,
 		start_date: computeStartOnStatusChange(undefined, input.status, ctx.statusPolicy.start, input.start_date, ctx.today) ?? input.start_date,
@@ -774,7 +785,7 @@ function planBatch(ctx: CliContext, tasks: Task[], plan: (ctx: CliContext, task:
 	return plans;
 }
 
-function planUpdate(params: CliParams, ctx: CliContext): WritePlan[] {
+export function planUpdate(params: CliParams, ctx: CliContext): WritePlan[] {
 	if (!UPDATE_FIELD_FLAGS.some((flag) => params[flag] !== undefined)) {
 		throw new CliArgumentError('nothing to change; give at least one field', UPDATE_FIELD_FLAGS, 'nothing-to-change');
 	}
@@ -790,6 +801,11 @@ function completedDateParam(params: CliParams, ctx: CliContext): string | undefi
 		throw new CliArgumentError(`completed-date=${params['completed-date']} is in the future (today is ${ctx.today})`);
 	}
 	return date;
+}
+
+export function planComplete(params: CliParams, ctx: CliContext): WritePlan[] {
+	const completedOn = completedDateParam(params, ctx);
+	return planBatch(ctx, tasksFromParams(params, ctx), (working, task) => planCompleteOne(working, task, completedOn));
 }
 
 function planCompleteOne(ctx: CliContext, task: Task, completedOn?: string): WritePlan {
@@ -836,7 +852,7 @@ type FlagSpec = { value?: string; description: string; required?: boolean };
 const ID_FLAG: FlagSpec = { value: '<hash|name>', description: 'The task: its hash (or a unique prefix), or its exact name' };
 const BATCH_ID_FLAG: FlagSpec = { value: '<hash|name>[,…]', description: 'The task, or several (id=a1b2c3,d4e5f6): the same change to each' };
 const PATH_FLAG: FlagSpec = { value: '<vault path>', description: 'Alternatively, the task note\'s vault path' };
-const DRY_RUN_FLAG: FlagSpec = { description: 'Report the result and its impact without writing anything' };
+export const DRY_RUN_FLAG: FlagSpec = { description: 'Report the result and its impact without writing anything' };
 const DATE_HINT = 'YYYY-MM-DD|today|tomorrow';
 
 /** Every field flag, described once. `update` adds `|none` (clear) to the clearable ones. */
@@ -862,7 +878,7 @@ const FIELD_FLAGS: Record<FieldFlag, FlagSpec> = {
 	notes: { value: '<text>', description: 'The note body; \\n is a line break, task links are written bare' },
 };
 
-const CLEARABLE = new Set<FieldFlag>(['area', 'labels', 'parent', 'depends-on', 'blocked-reason', 'check-back', 'assigned-to', 'source', 'start-date', 'due-date', 'due-time', 'estimated-days', 'recurrence']);
+export const CLEARABLE: ReadonlySet<string> = new Set<FieldFlag>(['area', 'labels', 'parent', 'depends-on', 'blocked-reason', 'check-back', 'assigned-to', 'source', 'start-date', 'due-date', 'due-time', 'estimated-days', 'recurrence']);
 const updateFlag = (name: FieldFlag): FlagSpec => {
 	const flag = FIELD_FLAGS[name];
 	return CLEARABLE.has(name) && flag.value ? { ...flag, value: flag.value.replace(/>$/, '|none>') } : flag;
@@ -876,7 +892,7 @@ const NEW_FLAGS: Record<string, FlagSpec> = {
 	...pick(['name', 'area', 'priority', 'labels', 'parent', 'start-date', 'due-date']),
 	format: FORMAT_FLAG('json|text'),
 };
-const CREATE_FLAGS: Record<string, FlagSpec> = {
+export const CREATE_FLAGS: Record<string, FlagSpec> = {
 	type: TYPE_FLAG,
 	...FIELD_FLAGS,
 	name: { ...FIELD_FLAGS.name, description: 'The name', required: true },
@@ -884,7 +900,7 @@ const CREATE_FLAGS: Record<string, FlagSpec> = {
 	'dry-run': DRY_RUN_FLAG,
 	format: FORMAT_FLAG('json|text'),
 };
-const UPDATE_FLAGS: Record<string, FlagSpec> = {
+export const UPDATE_FLAGS: Record<string, FlagSpec> = {
 	id: BATCH_ID_FLAG,
 	path: PATH_FLAG,
 	...Object.fromEntries(FIELD_FLAG_NAMES.map((name) => [name, updateFlag(name)])),
@@ -897,7 +913,7 @@ const UPDATE_FLAGS: Record<string, FlagSpec> = {
 	'dry-run': DRY_RUN_FLAG,
 	format: FORMAT_FLAG('json|text'),
 };
-const COMPLETE_FLAGS: Record<string, FlagSpec> = {
+export const COMPLETE_FLAGS: Record<string, FlagSpec> = {
 	id: BATCH_ID_FLAG,
 	path: PATH_FLAG,
 	'completed-date': { value: '<YYYY-MM-DD|today>', description: 'When it was really finished (default today, never in the future). On a completed task, corrects the date' },
@@ -934,9 +950,6 @@ export const ACTION_COMMANDS: readonly CliCommand[] = [
 		id: 'ttasks:complete',
 		description: 'Mark one task or several complete. A repeating task spawns its next instance, as from the board.',
 		flags: COMPLETE_FLAGS,
-		run: writeCommand('completed', (params, ctx) => {
-			const completedOn = completedDateParam(params, ctx);
-			return planBatch(ctx, tasksFromParams(params, ctx), (working, task) => planCompleteOne(working, task, completedOn));
-		}),
+		run: writeCommand('completed', planComplete),
 	},
 ];

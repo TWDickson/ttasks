@@ -10,6 +10,7 @@ obsidian ttasks:next
 obsidian ttasks:why id=a1b2c3
 obsidian ttasks:update id=a1b2c3 estimated-days=3 dry-run
 obsidian ttasks:complete id=a1b2c3,d4e5f6
+obsidian ttasks:apply file=C:\work\edits.json dry-run
 obsidian ttasks:lint fix
 ```
 
@@ -24,6 +25,7 @@ command with its flags.
 | [`list`](#ttaskslist) / [`show`](#ttasksshow) / [`export`](#ttasksexport) | Read |
 | [`open`](#ttasksopen) / [`new`](#ttasksnew) | Show something in Obsidian; write nothing |
 | [`create`](#ttaskscreate) / [`update`](#ttasksupdate) / [`complete`](#ttaskscomplete) | Change tasks |
+| [`apply`](#ttasksapply) | Make several different changes in one call, from a JSON file |
 | [`lint`](#ttaskslint) | Hygiene check, and `fix` for what is mechanical; run it after a batch of writes |
 
 ## How TTasks schedules work (read this before writing)
@@ -114,11 +116,11 @@ The CLI shows you these effects instead of expecting you to predict them:
   | --- | --- |
   | `bad-argument` | A flag that is malformed, misplaced, missing or unknown |
   | `unknown-value` | A value that isn't configured; `valid` lists them |
-  | `not-found` | No task matches the reference |
+  | `not-found` | No task matches the reference, or `apply`'s file can't be read |
   | `ambiguous` | Several tasks match; `valid` lists them |
   | `not-a-date` | A date or time that can't be read |
   | `dependency-loop` | A dependency that would make a cycle |
-  | `nothing-to-change` | An `update` with no field flags |
+  | `nothing-to-change` | An `update` with no field flags, or an `apply` file with no edits |
   | `unavailable` | The vault hasn't been converted; nothing runs |
   | `write-failed` | A write threw or didn't land. In a batch, the message names what was already written |
 
@@ -252,14 +254,14 @@ Every write answers in one shape:
 }
 ```
 
-- `verb` is `created`, `updated` or `completed`. `tasks` always holds the
+- `verb` is `created`, `updated`, `completed` or `applied`. `tasks` always holds the
   task(s) as written, each with its own `changed`, also when there's only one.
 - A completion adds `spawned`: the next instance each repeating task created
   (empty when none did). An `update` that sets the completion status does too.
 - `dry_run`, `warnings`, `impact` and `links_made_bare` appear only when they
   apply. Impact lists at most 25 tasks, with `impact_more` counting the rest.
 - In a dry run, a task that doesn't exist yet (a new task, a repeat's next
-  instance) has the ref `new`.
+  instance) has the ref `new`; in an `apply`, new tasks are `new1`, `new2`…
 - Each task always carries its `labels`. When the write sets the body
   (`notes=`, `append-notes=`), the task carries the whole new body under
   `notes` too, so a dry run shows exactly what would land.
@@ -338,6 +340,39 @@ without it, completing again changes nothing.
 
 Unticked checklist items in the notes come back as a warning, dry run included.
 They don't stop the completion.
+
+## `ttasks:apply`
+
+Several different writes in one call. `file=` is a JSON file: a full path, or
+one relative to the vault.
+
+```json
+[
+  { "action": "update", "id": "a1b2c3", "status": "Blocked", "blocked_reason": "Waiting on HOA", "check_back": "2026-12-22" },
+  { "action": "complete", "id": "d4e5f6", "completed_date": "2026-12-15" },
+  { "action": "create", "type": "project", "name": "Fence", "area": "Home" },
+  { "action": "create", "name": "Get quotes", "area": "Home", "parent": "new1", "estimated_days": 2 }
+]
+```
+
+- `action` is `create`, `update` or `complete`; every other key is one of that
+  command's flags, with `_` or `-`. An unknown key is an error.
+- Values can be text, numbers, `true`/`false`, or lists (`"labels": ["bug", "docs"]`).
+  On an update, `null` or `[]` clears the field. `notes` text is taken exactly
+  as the JSON has it, with no second round of `\n`.
+- **Everything is checked before anything is written**, each edit against the
+  result of the ones before it, so two edits that make a loop together are
+  refused. The error names the edit: `edit 2 of 4: …`.
+- Edits run in order. A later one can refer to a task the file creates as
+  `new1`, `new2`… (counting the creates) or by its name.
+- The reply is the [usual one](#write-output) with `verb: "applied"`. Each task
+  also has its own `verb`, and one `impact` covers the lot. A task that two edits
+  change is listed twice.
+- If a write fails partway, the earlier edits stay written and the
+  error lists them. There is no undo.
+- UTF-8, or the UTF-16 that Windows PowerShell's `>` writes.
+
+`dry-run` goes on the call, not in the file.
 
 ## `ttasks:lint`
 

@@ -36,6 +36,7 @@ import {
 } from './cliCore';
 import { ACTION_COMMANDS } from './cliActions';
 import { guideCommands } from './cliGuide';
+import { APPLY_COMMAND } from './cliApply';
 import { LINT_COMMAND } from './cliLint';
 
 export type { CliActions, CliCommand, CliContext, CliParams } from './cliCore';
@@ -251,6 +252,7 @@ const COMMANDS: readonly CliCommand[] = [
 		run: runExport,
 	},
 	...ACTION_COMMANDS,
+	APPLY_COMMAND,
 	LINT_COMMAND,
 	...guideCommands(() => CLI_COMMANDS),
 ];

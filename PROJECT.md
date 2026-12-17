@@ -1016,15 +1016,23 @@ that N3's façade will later wrap.
   `[[id-slug|Name]]` for the project, dependencies and the repeat link, from
   every way of creating a task. Later edits still go through
   `generateMarkdownLink`, so they follow Obsidian's link format setting.
-  - **Not explained:** why it showed as a missing task. From the code, a correct
-    folder path resolves (`TaskStore.resolveWikiLinkPath`). Needs the exact link
-    from before the repair, and where "Missing task" showed.
+  - The "missing task" claim came from an August note about an older version, so
+    there is nothing more to chase (work agent, 2026-12-17).
 
-- `[ ]` **Scheduling, second release** — *(from the work agent's handoff,
-  2026-12-17; agreed to follow the first)* a check-back date on parked work,
-  `ttasks:apply` (several writes in one call), and dates explained in
-  `ttasks:why`. The rest of the handoff's CLI list comes after; `ttasks:changes`
-  waits for the activity-log design (Structured task updates).
+- `[x]` **Scheduling, second release** — *(from the work agent's handoff and its
+  0.2.16 report, 2026-12-17; on `main`, unreleased)* check-back dates,
+  `ttasks:apply`, dates explained in `ttasks:why`, `completed-date=`, the
+  unticked-checklist warning, and completed dates that can't outlive the
+  completion. Reasons in HISTORY. Unobserved in Obsidian: Today's "Check back"
+  section, the detail field, the kanban badge, the reminder, and `apply`
+  reading a file from disk.
+
+- `[ ]` **CLI, next** — *(work agent, 2026-12-17)* `ttasks:report`, and format
+  repairs in `ttasks:lint fix`. `ttasks:changes` waits for the activity-log
+  design (Structured task updates).
+
+- `[ ]` **"— none —" doesn't stick for the Future status setting** — found
+  2026-12-17: `resolveOptionalStatus` falls back to the default name.
 
 - `[x]` **CLI-8 two write bugs from the field** — *(2026-11-06, 0.2.9 — released
   2026-11-10; the bug was re-reported on 0.2.8 because the fix sat unreleased)*

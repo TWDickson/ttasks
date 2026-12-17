@@ -95,6 +95,8 @@ export interface CliActions {
 	 * `ttasks:lint fix`; the note may be one the store refuses.
 	 */
 	replaceFrontmatterLinks(path: string, changes: Array<{ key: string; from: string; to: string }>): Promise<void>;
+	/** A file's bytes, for `ttasks:apply`: a full path, or one relative to the vault. Rejects when it can't be read. */
+	readFile(path: string): Promise<ArrayBuffer | Uint8Array>;
 	/** A fresh snapshot, for reporting the state after a write. */
 	snapshot(): CliContext;
 }
@@ -265,6 +267,8 @@ export function resolveOne(ctx: CliContext, raw: string, key: string, kind?: 'pr
 	const byPath = pool.find((task) => stripMd(task.path).toLowerCase() === stripMd(wanted));
 	if (byPath) return byPath;
 
+	const exact = pool.find((task) => task.id.toLowerCase() === wanted);
+	if (exact) return exact;
 	const byId = pool.filter((task) => task.id.toLowerCase().startsWith(wanted));
 	if (byId.length === 1) return byId[0];
 	if (byId.length > 1) {

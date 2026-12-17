@@ -1,4 +1,4 @@
-import { describe, expect, it, vi } from 'vitest';
+import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
 import { TaskStore } from './TaskStore';
 import type { Task } from '../types';
 
@@ -163,5 +163,44 @@ describe('TaskStore.update rename → alias refresh', () => {
 		const { store, realias } = storeWithFakeWriter(false);
 		await store.update('Tasks/abc123-task.md', { name: 'New name' });
 		expect(realias).not.toHaveBeenCalled();
+	});
+});
+
+describe('TaskStore.whenLoaded', () => {
+	beforeEach(() => { vi.stubGlobal('window', globalThis); });
+	afterEach(() => { vi.unstubAllGlobals(); });
+
+	const settled = async (promise: Promise<void>) => {
+		let done = false;
+		void promise.then(() => { done = true; });
+		await Promise.resolve();
+		await Promise.resolve();
+		return () => done;
+	};
+
+	it('resolves at once for a task it already holds', async () => {
+		const store = createStore();
+		store.tasks.set([makeTask()]);
+		expect((await settled(store.whenLoaded('Tasks/abc123-task.md')))()).toBe(true);
+	});
+
+	it('waits for the task to arrive, and gives up after the timeout', async () => {
+		vi.useFakeTimers();
+		try {
+			const store = createStore();
+			const arriving = await settled(store.whenLoaded('Tasks/abc123-task.md'));
+			expect(arriving()).toBe(false);
+			store.tasks.set([makeTask()]);
+			await vi.advanceTimersByTimeAsync(0);
+			expect(arriving()).toBe(true);
+
+			const missing = await settled(store.whenLoaded('Tasks/nope.md', 500));
+			await vi.advanceTimersByTimeAsync(499);
+			expect(missing()).toBe(false);
+			await vi.advanceTimersByTimeAsync(1);
+			expect(missing()).toBe(true);
+		} finally {
+			vi.useRealTimers();
+		}
 	});
 });

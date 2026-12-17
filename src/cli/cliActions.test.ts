@@ -67,7 +67,8 @@ function context(tasks: Task[]): CliContext {
  * patch does), while dependency writes and creates only reach the file, so the
  * snapshot lags as the real metadata cache does.
  */
-function fakeStore(initial: Task[], options: { dropUpdates?: boolean } = {}) {
+function fakeStore(initial: Task[], options: { dropUpdates?: boolean; file?: string | Uint8Array; failOn?: string } = {}) {
+	let created = 0;
 	let tasks = initial.map((entry) => ({ ...entry }));
 	const calls: string[] = [];
 	const patch = (path: string, updates: Partial<Task>) => {
@@ -79,7 +80,8 @@ function fakeStore(initial: Task[], options: { dropUpdates?: boolean } = {}) {
 		openCreate: (type, prefill) => { calls.push(`openCreate ${type} ${JSON.stringify(prefill)}`); },
 		create: async (input: TaskCreateInput) => {
 			calls.push(`create ${input.name}`);
-			return { ...input, id: 'eee555', slug: 'new', path: 'Tasks/eee555-new.md', blocks: [], status_changed: TODAY, is_complete: false, is_inbox: input.area === null };
+			const id = `eee55${5 + created++}`;
+			return { ...input, id, slug: 'new', path: `Tasks/${id}-new.md`, blocks: [], status_changed: TODAY, is_complete: false, is_inbox: input.area === null };
 		},
 		complete: async (target, completedOn) => {
 			calls.push(`complete ${target.id}${completedOn ? ` ${completedOn}` : ''}`);
@@ -87,6 +89,7 @@ function fakeStore(initial: Task[], options: { dropUpdates?: boolean } = {}) {
 			return target.repeat ? task({ id: 'fff666', name: target.name, due_date: '2026-11-13', repeat: target.repeat, repeat_of: target.path }) : null;
 		},
 		update: async (path, updates) => {
+			if (options.failOn && path.includes(options.failOn)) throw new Error('disk full');
 			calls.push(`update ${path} ${JSON.stringify(updates)}`);
 			if (!options.dropUpdates) patch(path, updates);
 		},
@@ -95,6 +98,11 @@ function fakeStore(initial: Task[], options: { dropUpdates?: boolean } = {}) {
 		setParent: async (path, parent) => { calls.push(`parent ${path} -> ${parent}`); },
 		updateNotes: async (path, notes) => { calls.push(`notes ${path} ${JSON.stringify(notes)}`); },
 		replaceFrontmatterLinks: async (path, changes) => { calls.push(`links ${path} ${JSON.stringify(changes)}`); },
+		readFile: async (path) => {
+			calls.push(`read ${path}`);
+			if (options.file === undefined) throw new Error('no such file');
+			return typeof options.file === 'string' ? new TextEncoder().encode(options.file) : options.file;
+		},
 		snapshot: () => context(tasks),
 	};
 	return { actions, calls, ctx: () => context(tasks) };
@@ -617,5 +625,129 @@ describe('check-back=', () => {
 		expect(json(past.out).warnings[0].message).toContain('check-back 2026-11-01 is in the past');
 		const cleared = await run('ttasks:update', { id: 'abc010', 'check-back': 'none' }, fakeStore([held]));
 		expect(cleared.calls).toEqual([`update ${held.path} {"check_back":null}`]);
+	});
+});
+
+describe('ttasks:apply', () => {
+	const apply = async (edits: unknown, params: CliParams = {}, options: Parameters<typeof fakeStore>[1] = {}) => {
+		const file = typeof edits === 'string' || edits instanceof Uint8Array ? edits : JSON.stringify(edits);
+		const { out, calls } = await run('ttasks:apply', { file: 'edits.json', ...params }, fakeStore(ALL, { ...options, file }));
+		return { reply: params.format === 'text' ? null : json(out), out, writes: calls.filter((call) => !call.startsWith('read ')) };
+	};
+
+	it('makes different edits in order, with one reply', async () => {
+		const { reply, writes } = await apply([
+			{ action: 'update', id: 'aaa111', estimated_days: 3 },
+			{ action: 'complete', id: 'ddd444', 'completed-date': '2026-11-05' },
+			{ action: 'create', name: 'Call bank', area: 'Work', labels: ['action', 'bug'] },
+		]);
+		expect(reply).toMatchObject({
+			verb: 'applied', changed: true,
+			tasks: [
+				{ verb: 'updated', ref: 'aaa111', estimated_days: 3 },
+				{ verb: 'completed', ref: 'ddd444', status: 'Done' },
+				{ verb: 'created', ref: 'eee555', labels: ['action', 'bug'] },
+			],
+			spawned: [{ ref: 'fff666' }],
+		});
+		expect(writes).toEqual([expect.stringContaining('update Tasks/aaa111'), 'complete ddd444 2026-11-05', 'create Call bank']);
+	});
+
+	it('writes nothing when any edit is wrong, and names the edit', async () => {
+		const bad = async (edit: unknown) => {
+			const { reply, writes } = await apply([{ action: 'update', id: 'aaa111', priority: 'High' }, edit]);
+			expect(writes).toEqual([]);
+			expect(reply.error).toContain('edit 2 of 2');
+			return reply;
+		};
+		expect(await bad({ action: 'update', id: 'zzz', priority: 'High' })).toMatchObject({ code: 'not-found' });
+		expect(await bad({ action: 'update', id: 'bbb222', area: 'Garden' })).toMatchObject({ code: 'unknown-value', valid: ['Work', 'Home'] });
+		expect(await bad({ action: 'delete', id: 'bbb222' })).toMatchObject({ code: 'unknown-value', valid: ['create', 'update', 'complete'] });
+		expect(await bad({ action: 'update', id: 'bbb222', due: '2026-11-20' })).toMatchObject({ code: 'bad-argument' });
+		expect(await bad({ action: 'update', id: 'bbb222', 'dry-run': true })).toMatchObject({ code: 'bad-argument' });
+		expect(await bad({ action: 'update', id: 'bbb222', due_date: '2026-11-20', 'due-date': '2026-11-21' })).toMatchObject({ code: 'bad-argument' });
+		expect(await bad({ action: 'update', id: 'bbb222', name: null })).toMatchObject({ code: 'bad-argument' });
+		expect(await bad({ action: 'update', id: 'bbb222' })).toMatchObject({ code: 'nothing-to-change' });
+		await bad('complete bbb222');
+	});
+
+	it('sees a loop made by two edits together', async () => {
+		const { reply, writes } = await apply([
+			{ action: 'update', id: 'ddd444', 'add-depends-on': 'bbb222' },
+			{ action: 'update', id: 'aaa111', 'add-depends-on': 'ddd444' },
+		]);
+		expect(reply).toMatchObject({ code: 'dependency-loop' });
+		expect(writes).toEqual([]);
+	});
+
+	it('links to tasks the same file creates, by new1 or by name', async () => {
+		const edits = [
+			{ action: 'create', type: 'project', name: 'Garden', area: 'Home' },
+			{ action: 'create', name: 'Dig', area: 'Home', parent: 'new1' },
+			{ action: 'update', id: 'ddd444', parent: 'Garden', add_depends_on: ['new2', 'aaa111'] },
+		];
+		const preview = await apply(edits, { 'dry-run': 'true' });
+		expect(preview.writes).toEqual([]);
+		expect(preview.reply).toMatchObject({ dry_run: true, tasks: [{ ref: 'new1' }, { ref: 'new2', parent: 'Garden' }, { ref: 'ddd444', parent: 'Garden', depends_on: ['Dig', 'Get quotes'] }] });
+
+		const { reply, writes } = await apply(edits);
+		expect(reply.tasks.map((entry: { ref: string }) => entry.ref)).toEqual(['eee555', 'eee556', 'ddd444']);
+		expect(reply.tasks[1]).toMatchObject({ parent: 'Garden' });
+		expect(writes).toEqual([
+			'create Garden', 'create Dig',
+			'parent Tasks/ddd444-water-plants.md -> Tasks/eee555-new',
+			'add Tasks/ddd444-water-plants.md -> Tasks/eee556-new',
+			'add Tasks/ddd444-water-plants.md -> Tasks/aaa111-get-quotes',
+		]);
+	});
+
+	it('lets a later edit build on an earlier one to the same task', async () => {
+		const { reply } = await apply([
+			{ action: 'update', id: 'aaa111', status: 'Blocked', blocked_reason: 'HOA' },
+			{ action: 'update', id: 'aaa111', check_back: '2026-11-20' },
+		]);
+		expect(reply.tasks[1]).toMatchObject({ status: 'Blocked', check_back: '2026-11-20' });
+	});
+
+	it('takes several ids in one edit, and null or an empty list to clear', async () => {
+		const { reply } = await apply([{ action: 'update', id: ['aaa111', 'bbb222'], area: null, priority: null, 'workweek-only': true }]);
+		expect(reply.tasks.map((entry: { ref: string }) => entry.ref)).toEqual(['aaa111', 'bbb222']);
+		const cleared = await apply([{ action: 'update', id: 'bbb222', depends_on: [] }]);
+		expect(cleared.writes).toEqual(['remove Tasks/bbb222-pick-roofer.md -> Tasks/aaa111-get-quotes']);
+	});
+
+	it('keeps note text exactly as the JSON has it', async () => {
+		const notes = 'one\ntwo C:\\new\\temp';
+		const { writes } = await apply([{ action: 'update', id: 'aaa111', notes }]);
+		expect(writes).toEqual([`notes Tasks/aaa111-get-quotes.md ${JSON.stringify(notes)}`]);
+	});
+
+	it('reads the wrapped form and the encodings Windows writes', async () => {
+		const text = JSON.stringify({ edits: [{ action: 'update', id: 'aaa111', source: 'café' }] });
+		const utf16 = new Uint8Array(2 + text.length * 2);
+		utf16.set([0xff, 0xfe]);
+		[...text].forEach((char, index) => { utf16[2 + index * 2] = char.charCodeAt(0) & 0xff; utf16[3 + index * 2] = char.charCodeAt(0) >> 8; });
+		for (const file of [`\uFEFF${text}`, utf16]) {
+			expect((await apply(file)).reply.tasks[0]).toMatchObject({ source: 'café' });
+		}
+	});
+
+	it('explains a file it can\'t use, without quoting it', async () => {
+		const broken = (await apply('[\n{"action": secret}]')).reply;
+		expect(broken).toMatchObject({ code: 'bad-argument' });
+		expect(broken.error).toContain('valid JSON');
+		expect(broken.error).not.toContain('secret');
+		expect((await apply([])).reply).toMatchObject({ code: 'nothing-to-change' });
+		expect((await apply({ tasks: [] })).reply).toMatchObject({ code: 'bad-argument' });
+		expect(json((await run('ttasks:apply', { file: 'nope.json' })).out)).toMatchObject({ code: 'not-found' });
+		expect(json((await run('ttasks:apply', {})).out)).toMatchObject({ code: 'bad-argument' });
+	});
+
+	it('says what was already written when a later write fails', async () => {
+		// Thrown, not answered: registerCli turns it into `write-failed`.
+		await expect(apply([
+			{ action: 'create', name: 'Call bank' },
+			{ action: 'update', id: 'aaa111', priority: 'High' },
+		], {}, { failOn: 'aaa111' })).rejects.toThrow('disk full. Already written: eee555');
 	});
 });

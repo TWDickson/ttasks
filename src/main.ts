@@ -1,6 +1,6 @@
 import { createDeviceStore, type DeviceStore } from './utils/deviceStore';
 import { repeatFromContract } from './integration/repeatContract';
-import { getLanguage, MarkdownRenderer, Menu, Notice, Platform, Plugin, setIcon, setTooltip, TFile, type Component } from 'obsidian';
+import { getLanguage, MarkdownRenderer, Menu, normalizePath, Notice, Platform, Plugin, setIcon, setTooltip, TFile, type Component } from 'obsidian';
 import { setLocale, t } from './i18n';
 import { get, writable, type Writable } from 'svelte/store';
 import {
@@ -1006,7 +1006,12 @@ export default class TTasksPlugin extends Plugin implements BoardHost, DetailHos
 			openBoard: () => this.openBoard(),
 			openTask: (path) => this.taskStore.openDetail(path),
 			openCreate: (type, prefill) => { new CreateTaskModal(this.app, this, type, { prefill }).open(); },
-			create: (input) => this.taskStore.create(input),
+			create: async (input) => {
+				const task = await this.taskStore.create(input);
+				await this.taskStore.whenLoaded(task.path);
+				return task;
+			},
+			readFile: (path) => this.readCliFile(path),
 			complete: (task, completedOn) => this.taskStore.completeAndRecur(task, completedOn),
 			update: (path, updates) => this.taskStore.update(path, updates),
 			addDependency: (taskPath, dependency) => this.taskStore.addDependency(taskPath, dependency),
@@ -1026,6 +1031,14 @@ export default class TTasksPlugin extends Plugin implements BoardHost, DetailHos
 			},
 			snapshot: () => this.cliContext(),
 		};
+	}
+
+	/** A full path is read from disk (the CLI is desktop-only); anything else is a vault path. */
+	private async readCliFile(path: string): Promise<ArrayBuffer | Uint8Array> {
+		if (!/^(?:[/\\]|[A-Za-z]:[/\\])/.test(path)) return this.app.vault.adapter.readBinary(normalizePath(path));
+		const load = (window as unknown as { require?: (id: string) => typeof import('fs') }).require;
+		if (!Platform.isDesktopApp || !load) throw new Error('only files in the vault can be read here');
+		return load('fs').promises.readFile(path);
 	}
 
 	cliUnavailableReason(): string | null {

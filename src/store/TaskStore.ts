@@ -96,6 +96,31 @@ export class TaskStore {
 		return this.taskMap.get(normalized);
 	}
 
+	/**
+	 * Resolves once the store holds the task at `path`, or after `timeoutMs`
+	 * without it. A created note reaches the store with the metadata cache, a
+	 * moment after the write; code that writes links to it next needs its name.
+	 */
+	whenLoaded(path: string, timeoutMs = 2000): Promise<void> {
+		return new Promise((resolve) => {
+			let unsubscribe: (() => void) | null = null;
+			let settled = false;
+			const finish = () => {
+				if (settled) return;
+				settled = true;
+				window.clearTimeout(timer);
+				unsubscribe?.();
+				resolve();
+			};
+			const timer = window.setTimeout(finish, timeoutMs);
+			unsubscribe = this.tasks.subscribe((tasks) => {
+				if (tasks.some((task) => task.path === path)) finish();
+			});
+			// `subscribe` calls back at once, before it has returned its unsubscriber.
+			if (settled) unsubscribe();
+		});
+	}
+
 	getAll(): Task[] {
 		return get(this.tasks);
 	}

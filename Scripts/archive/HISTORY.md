@@ -12,6 +12,28 @@ Full detail for anything summarized here is recoverable from git.
 
 ---
 
+## 2026-12-17 — Check-back dates, true completion dates, `ttasks:apply`
+
+From the work agent's report on 0.2.16.
+
+- **A completed date belongs to a completed task.** Every route to another
+  status now clears it, whatever the previous status was, and ticking a child
+  that is already done no longer restamps it. Hand edits can't be stopped, so
+  `lint` flags them and `lint fix` clears them.
+- **`completed-date=` moves completion-based repeats too.** "Two weeks after I
+  last did it" means after it was done, not after it was logged. Work logged
+  late can spawn an instance that is already due, which is true. Correcting the
+  date later leaves an existing next instance alone.
+- **Check-back is a nudge, not a date.** Parked work only, cleared by picking the
+  work up, never read by the schedule. A due date used this way told everything
+  downstream the work would finish then.
+- **`ttasks:why` names the task to chase.** The resolver now records what set
+  each start (`startSetBy`), so the explanation can't disagree with the date.
+- **`ttasks:apply` adds no rules.** Each edit becomes the single command's params
+  and goes through its planner. Edits are planned twice: all up front, so a
+  mistake writes nothing, and again as each is written, since a task the file
+  creates has no real ref or path until then.
+
 ## 2026-12-17 — The schedule plans from today
 
 From a handoff by Taylor's work agent, reviewed and agreed the same day. The

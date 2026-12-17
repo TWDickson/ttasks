@@ -98,7 +98,8 @@ export function buildRules(ctx: CliContext): Record<string, string> {
 		flags:
 			'A flag is named after the output field it sets or filters, with - for _: due-date= sets due_date, ' +
 			'estimated-days= sets estimated_days. List fields take add- and remove- forms (add-labels=, ' +
-			'remove-depends-on=). none clears a field. id= takes several tasks (id=a1b2c3,d4e5f6) on update and complete.',
+			'remove-depends-on=). none clears a field. id= takes several tasks (id=a1b2c3,d4e5f6) on update and complete. For different changes at once, ' +
+			'put them in a JSON file and use ttasks:apply file=<path>: all are checked before any is written.',
 		notes:
 			'Note bodies (notes=, append-notes=) take \\n for a line break. Link to another task as [[id-slug|Name]], ' +
 			'with no folder prefix; writes make any task link bare. Run ttasks:lint after a batch of writes ' +
