@@ -86,6 +86,7 @@ ttask_parent_task: '[[path/without/ext|Name]]'
 ttask_depends_on:
   - '[[path/without/ext|Name]]'
 ttask_blocked_reason: ""
+ttask_check_back: 'YYYY-MM-DD'      # Blocked, Hold and Future only
 ttask_assigned_to: ""
 ttask_source: ""
 ttask_start_date: 'YYYY-MM-DD'
@@ -201,6 +202,10 @@ Body = free-form markdown notes only. The plugin renders all structured UI on to
   (filters, sort, Forecast) and `dueState` for "is it due or overdue" (explicit
   due dates only, since projections move with today). Rules as tests:
   `src/store/scheduleRules.test.ts`.
+- **`check_back` is a nudge, never a date the schedule reads.** It belongs to
+  parked work (`isParkedStatus`, `src/schema/fieldVisibility.ts`); `TaskWriter`
+  clears it when the status leaves those. Views ask `checkBackState` and
+  `forecastDate`.
 - **`isClosed(task)` for "no longer open", `is_complete` for "finished"**
   (`src/utils/taskClosed.ts`). A cancelled task is closed but not complete, so
   hiding, dependencies, due checks and archiving ask `isClosed`; completion

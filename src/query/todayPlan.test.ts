@@ -197,3 +197,17 @@ describe('buildTodayPlan — projects', () => {
 		expect(p.projects.map((c) => c.project.id)).toEqual(['proj', 'calm']);
 	});
 });
+
+describe('buildTodayPlan — Check back', () => {
+	it('lists parked work whose date has come, oldest first, and not what is already under Due', () => {
+		const p = plan([
+			task('today', { status: 'Hold', check_back: TODAY }),
+			task('late', { status: 'Blocked', check_back: '2026-12-01' }),
+			task('ahead', { status: 'Hold', check_back: '2026-12-10' }),
+			task('due', { status: 'Hold', check_back: TODAY, due_date: TODAY }),
+			task('project', { type: 'project', status: 'Future', check_back: '2026-12-02' }),
+		]);
+		expect(names(p.checkBack)).toEqual(['late', 'project', 'today']);
+		expect(names(p.dueToday)).toEqual(['due']);
+	});
+});

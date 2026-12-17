@@ -69,7 +69,7 @@ describe('creation frontmatter vs. the descriptor table', () => {
 	it('emits exactly the keys the table says it will, for a fully populated task', () => {
 		const fm = buildTaskFrontmatter(makeTask({
 			area: 'Work', priority: 'High', labels: ['bug'], parent_task: 'Tasks/p-1.md', depends_on: ['Tasks/a-1.md'],
-			blocked_reason: 'x', assigned_to: 'me', source: 'src', start_date: '2026-05-01', due_date: '2026-05-25',
+			blocked_reason: 'x', check_back: '2026-05-10', assigned_to: 'me', source: 'src', start_date: '2026-05-01', due_date: '2026-05-25',
 			due_time: '09:00', estimated_days: 2, workweek_only: true, holiday_dates: ['2026-07-04'],
 			repeat: { every: 1, unit: 'week' }, repeat_of: 'Tasks/prev.md',
 		}), noName);

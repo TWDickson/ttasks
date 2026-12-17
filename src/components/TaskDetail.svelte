@@ -13,7 +13,7 @@
 	import { today } from '../utils/todayStore';
 	import { resolveAtRiskFinish, resolveProjectedSchedule } from '../store/taskSchedule';
 	import { splitHolidayCalendar } from '../settings/holidays';
-	import { takesReason } from '../schema/fieldVisibility';
+	import { isParkedStatus, takesReason } from '../schema/fieldVisibility';
 	import { t } from '../i18n';
 	import type { FieldComponentProps } from '../schema/fieldAdapters';
 	import { deriveTaskDetailFieldProps } from './taskDetailFieldProps';
@@ -79,6 +79,7 @@
 	let workweek_only = false;
 	let holiday_dates_text = '';
 	let blocked_reason = '';
+	let check_back = '';
 	let repeat: RepeatRule | null = null;
 	let formTaskPath: string | null = null;
 	let formTaskSnapshotKey: string | null = null;
@@ -115,6 +116,7 @@
 			task.workweek_only,
 			task.holiday_dates,
 			task.blocked_reason,
+			task.check_back,
 			task.repeat,
 		])
 		: null;
@@ -137,6 +139,7 @@
 		workweek_only = task.workweek_only === true;
 		holiday_dates_text = (task.holiday_dates ?? []).join(', ');
 		blocked_reason  = task.blocked_reason ?? '';
+		check_back      = task.check_back ?? '';
 		repeat          = task.repeat ?? null;
 		formTaskPath    = task.path;
 		formTaskSnapshotKey = taskSnapshotKey;
@@ -270,6 +273,11 @@
 		saveController.saveDebounced('blocked_reason', { blocked_reason: nextValue });
 	}
 
+	function onCheckBackFieldChange(nextValue: string): void {
+		check_back = nextValue;
+		void saveController.saveImmediate({ check_back: normalizeDateValue(nextValue) });
+	}
+
 	function parseHolidayDates(raw: string): string[] {
 		const seen = new Set<string>();
 		for (const part of raw.split(',')) {
@@ -371,6 +379,7 @@
 	let startDateFieldProps: FieldComponentProps | null = null;
 	let assignedToFieldProps: FieldComponentProps | null = null;
 	let blockedReasonFieldProps: FieldComponentProps | null = null;
+	let checkBackFieldProps: FieldComponentProps | null = null;
 
 	$: {
 		const detailOptions = deriveTaskDetailOptionState({
@@ -397,6 +406,7 @@
 			settings: host.settings,
 			blockStatus,
 			holdStatus,
+			futureStatus: host.statusPolicy.future,
 			values: {
 				name,
 				status,
@@ -410,6 +420,7 @@
 				assigned_to,
 				estimated_days,
 				blocked_reason,
+				check_back,
 				repeat,
 			},
 		});
@@ -428,6 +439,7 @@
 		startDateFieldProps = detailFieldProps.startDateFieldProps;
 		assignedToFieldProps = detailFieldProps.assignedToFieldProps;
 		blockedReasonFieldProps = detailFieldProps.blockedReasonFieldProps;
+		checkBackFieldProps = detailFieldProps.checkBackFieldProps;
 	}
 
 	$: detailResolved = task ? (void $today, host.taskSchedule($tasks)).get(task.path) : undefined;
@@ -438,6 +450,7 @@
 	$: blockStatus = host.statusPolicy.block;
 	$: holdStatus = host.statusPolicy.hold;
 	$: showBlockedReason = takesReason(status, blockStatus, holdStatus);
+	$: showCheckBack = isParkedStatus(status, host.statusPolicy);
 	// A project can itself sit under a project, so the picker has to exclude more
 	// than just self: anything already beneath this one would close a parent loop.
 	// For a plain task the descendant set is empty, so this costs it nothing.
@@ -722,6 +735,17 @@
 						onChange={onBlockedReasonFieldChange}
 					/>
 				{/if}
+			{/if}
+
+			{#if showCheckBack && checkBackFieldProps}
+				<label class="tt-label" for="check_back" title={t('dates.checkBackTitle')}>{t('detail.checkBackLabel')}</label>
+				<DateField
+					definition={checkBackFieldProps.definition}
+					error={checkBackFieldProps.error}
+					readonly={checkBackFieldProps.readonly}
+					value={check_back}
+					onChange={onCheckBackFieldChange}
+				/>
 			{/if}
 
 			<label class="tt-label" for="repeat">Repeats</label>

@@ -56,6 +56,7 @@ export class ReminderService {
 		let dueNowCount   = 0;
 		let leadTimeCount = 0;
 		let staleCount    = 0;
+		let checkBackCount = 0;
 
 		const snoozed = this.loadSnoozed();
 		const now = new Date();
@@ -78,7 +79,7 @@ export class ReminderService {
 
 			for (const reminder of reminders) {
 				if (
-					((reminder.ruleId === 'due-today' || reminder.ruleId === 'due-time-passed') && !r.ruleDueToday) ||
+					((reminder.ruleId === 'due-today' || reminder.ruleId === 'due-time-passed' || reminder.ruleId === 'check-back') && !r.ruleDueToday) ||
 					(reminder.ruleId === 'overdue' && !r.ruleOverdue) ||
 					(reminder.ruleId === 'lead-time' && !r.ruleLeadTime) ||
 					(reminder.ruleId === 'stale' && !r.ruleStaleInProgress)
@@ -95,6 +96,8 @@ export class ReminderService {
 					overdueCount++;
 				} else if (reminder.ruleId === 'lead-time') {
 					leadTimeCount++;
+				} else if (reminder.ruleId === 'check-back') {
+					checkBackCount++;
 				} else {
 					staleCount++;
 				}
@@ -102,11 +105,12 @@ export class ReminderService {
 			}
 		}
 
-		if (overdueCount > 0 || dueTodayCount > 0 || dueNowCount > 0 || leadTimeCount > 0 || staleCount > 0) {
+		if (overdueCount > 0 || dueTodayCount > 0 || dueNowCount > 0 || leadTimeCount > 0 || staleCount > 0 || checkBackCount > 0) {
 			const parts: string[] = [];
 			if (overdueCount  > 0) parts.push(`${overdueCount} overdue`);
 			if (dueNowCount   > 0) parts.push(`${dueNowCount} due now`);
 			if (dueTodayCount > 0) parts.push(`${dueTodayCount} due today`);
+			if (checkBackCount > 0) parts.push(`${checkBackCount} to check back on`);
 			if (leadTimeCount > 0) parts.push(`${leadTimeCount} coming up`);
 			if (staleCount    > 0) parts.push(`${staleCount} stale`);
 			this.showSummaryNotice(parts.join(' · '));

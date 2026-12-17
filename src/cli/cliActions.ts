@@ -49,6 +49,7 @@ import {
 import { cliText } from './cliLint';
 import { missingTaskLabel } from '../utils/taskLabel';
 import { isClosed, statusFlags } from '../utils/taskClosed';
+import { isParkedStatus } from '../schema/fieldVisibility';
 import { computeStartOnStatusChange } from '../store/statusChanged';
 
 // ── Argument parsing ──────────────────────────────────────────────────────────
@@ -233,7 +234,7 @@ function openDownstream(ctx: CliContext, task: Task): Task[] {
 
 /** The field flags `create` and `update` share, in output-field order. Exported for tests. */
 export const FIELD_FLAG_NAMES = [
-	'name', 'area', 'status', 'priority', 'labels', 'parent', 'depends-on', 'blocked-reason', 'assigned-to', 'source',
+	'name', 'area', 'status', 'priority', 'labels', 'parent', 'depends-on', 'blocked-reason', 'check-back', 'assigned-to', 'source',
 	'start-date', 'due-date', 'due-time', 'estimated-days', 'workweek-only', 'recurrence', 'recurrence-type', 'notes',
 ] as const;
 type FieldFlag = typeof FIELD_FLAG_NAMES[number];
@@ -284,6 +285,7 @@ function readFields(params: CliParams, ctx: CliContext, task: Task | null): Fiel
 	}
 
 	set('blocked_reason', stringParam(params, 'blocked-reason', true));
+	set('check_back', dateParam(params, 'check-back', ctx, updating));
 	set('assigned_to', stringParam(params, 'assigned-to', true));
 	set('source', stringParam(params, 'source', true));
 	set('start_date', dateParam(params, 'start-date', ctx, updating));
@@ -351,16 +353,20 @@ function readFields(params: CliParams, ctx: CliContext, task: Task | null): Fiel
 }
 
 /** Rules that hold whatever the write: checked on the task as it will be. */
-function validateMerged(ctx: CliContext, merged: Task, settingReason: boolean): void {
+function validateMerged(ctx: CliContext, merged: Task, set: Pick<Partial<Task>, 'blocked_reason' | 'check_back'>): void {
 	if (merged.due_time && !merged.due_date) throw new CliArgumentError('due-time= needs a due date');
 	if (merged.start_date && merged.due_date && merged.start_date > merged.due_date) {
 		throw new CliArgumentError(`start ${merged.start_date} would be after due ${merged.due_date}`);
 	}
 	if (merged.type === 'project' && merged.labels.length) throw new CliArgumentError('projects carry no labels');
 	// Only a reason this write sets: one left over from an earlier block is kept, not an error.
-	const { block, hold } = ctx.statusPolicy;
-	if (settingReason && merged.blocked_reason && merged.status !== block && merged.status !== hold) {
+	const { block, hold, future } = ctx.statusPolicy;
+	if (set.blocked_reason && merged.blocked_reason && merged.status !== block && merged.status !== hold) {
 		throw new CliArgumentError(`blocked-reason= goes with status=${block}${hold ? ` or status=${hold}` : ''}`);
+	}
+	if (set.check_back && !isParkedStatus(merged.status, ctx.statusPolicy)) {
+		const parking = [block, hold, future].filter(Boolean).map((status) => `status=${status}`).join(' or ');
+		throw new CliArgumentError(`check-back= goes with ${parking}; to start other work later, use start-date=`);
 	}
 }
 
@@ -384,6 +390,9 @@ function warningsFor(ctx: CliContext, before: Task | null, after: Task): string[
 	}
 	if (after.start_date && after.start_date !== before?.start_date && after.start_date < ctx.today) {
 		warnings.push(`start ${after.start_date} is in the past (today is ${ctx.today}).`);
+	}
+	if (after.check_back && after.check_back !== before?.check_back && after.check_back < ctx.today) {
+		warnings.push(`check-back ${after.check_back} is in the past (today is ${ctx.today}).`);
 	}
 	if (after.status !== before?.status && !isClosed(after)) {
 		const { block, hold, future } = ctx.statusPolicy;
@@ -623,6 +632,7 @@ function buildCreate(params: CliParams, ctx: CliContext): { input: TaskCreateInp
 		parent_task: fields.parent ? stripMd(fields.parent) : null,
 		depends_on: fields.dependsOn ?? [],
 		blocked_reason: scalars.blocked_reason ?? '',
+		check_back: scalars.check_back ?? null,
 		assigned_to: scalars.assigned_to ?? '',
 		source: scalars.source ?? '',
 		start_date: scalars.start_date ?? null,
@@ -637,7 +647,7 @@ function buildCreate(params: CliParams, ctx: CliContext): { input: TaskCreateInp
 		notes: fields.notes ?? '',
 		reminder_override: null,
 	};
-	validateMerged(ctx, input as Task, !!input.blocked_reason);
+	validateMerged(ctx, input as Task, scalars);
 	return { input, rewritten: fields.rewritten };
 }
 
@@ -703,12 +713,14 @@ function planUpdateOne(params: CliParams, ctx: CliContext, task: Task): WritePla
 		...updates,
 		is_inbox: (updates.area !== undefined ? updates.area : task.area) === null,
 		...(reopening ? { completed: null } : {}),
+		// The store clears these with the status too.
+		...(task.check_back && updates.status !== undefined && !isParkedStatus(updates.status, ctx.statusPolicy) ? { check_back: null } : {}),
 		...(updates.status !== undefined ? statusFlags(updates.status, ctx.statusPolicy) : {}),
 		...(parent !== undefined ? { parent_task: parent } : {}),
 		depends_on: wanted,
 		...(notes !== undefined ? { notes } : {}),
 	});
-	validateMerged(ctx, completing ? { ...after, status: ctx.statusPolicy.completion } : after, !!fields.scalars.blocked_reason);
+	validateMerged(ctx, completing ? { ...after, status: ctx.statusPolicy.completion } : after, fields.scalars);
 	// The store stamps these on a status change; the preview shows them too.
 	if (updates.status !== undefined) {
 		const started = updates.start_date === undefined
@@ -837,6 +849,7 @@ const FIELD_FLAGS: Record<FieldFlag, FlagSpec> = {
 	parent: { value: '<hash|name>', description: 'The project it belongs to' },
 	'depends-on': { value: '<a,b>', description: 'Tasks it waits on (hash or name)' },
 	'blocked-reason': { value: '<text>', description: 'What it is waiting on (with the blocked status)' },
+	'check-back': { value: `<${DATE_HINT}>`, description: 'When to look at parked work again (blocked, on hold, future). Never moves the schedule' },
 	'assigned-to': { value: '<text>', description: 'Who it is assigned to' },
 	source: { value: '<text>', description: 'Where it came from (a chat, an email, a meeting)' },
 	'start-date': { value: `<${DATE_HINT}>`, description: 'Not before this date. Usually leave blank: the dependency chain decides' },
@@ -849,7 +862,7 @@ const FIELD_FLAGS: Record<FieldFlag, FlagSpec> = {
 	notes: { value: '<text>', description: 'The note body; \\n is a line break, task links are written bare' },
 };
 
-const CLEARABLE = new Set<FieldFlag>(['area', 'labels', 'parent', 'depends-on', 'blocked-reason', 'assigned-to', 'source', 'start-date', 'due-date', 'due-time', 'estimated-days', 'recurrence']);
+const CLEARABLE = new Set<FieldFlag>(['area', 'labels', 'parent', 'depends-on', 'blocked-reason', 'check-back', 'assigned-to', 'source', 'start-date', 'due-date', 'due-time', 'estimated-days', 'recurrence']);
 const updateFlag = (name: FieldFlag): FlagSpec => {
 	const flag = FIELD_FLAGS[name];
 	return CLEARABLE.has(name) && flag.value ? { ...flag, value: flag.value.replace(/>$/, '|none>') } : flag;

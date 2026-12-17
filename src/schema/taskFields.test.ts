@@ -276,7 +276,7 @@ describe('TASK_FIELD_DEFINITIONS (AR-3: derived from a keyed table)', () => {
 			'name', 'type', 'priority',
 			'start_date', 'due_date', 'due_time', 'estimated_days', 'depends_on',
 			'notes',
-			'status', 'area', 'labels', 'parent_task', 'assigned_to', 'blocked_reason', 'source',
+			'status', 'area', 'labels', 'parent_task', 'assigned_to', 'blocked_reason', 'check_back', 'source',
 			'repeat', 'reminder_override', 'created', 'completed', 'status_changed', 'blocks',
 		]);
 	});

@@ -2,9 +2,11 @@
  * The schedule every surface reads: dates worked out once from the whole store
  * (`resolveTaskDates`), and the questions views ask of them.
  *
- * Two different questions, with one answer each, so no view makes its own rule:
+ * Different questions, with one answer each, so no view makes its own rule:
  * - **When is it planned?** `effectiveDueDate`: an explicit due date, else the
  *   projected finish. Filters, sorting and Forecast use it.
+ * - **When does it next need looking at?** `forecastDate`, with `checkBackState`
+ *   for parked work.
  * - **Is it due?** `dueState`: only an explicit due date can be due today or
  *   overdue, because a projection moves along with today. Today's Due section,
  *   the status-bar counts, reminders and CLI lint use it.
@@ -120,6 +122,36 @@ export function dueState(
 	if (isClosed(task) || !task.due_date) return null;
 	if (task.due_date < today) return 'overdue';
 	return task.due_date === today ? 'today' : 'upcoming';
+}
+
+/**
+ * Whether it's time to look at parked work again, or null when there is no
+ * check-back date. `due` from that day until the date is moved or the work is
+ * picked back up. It is a nudge, not a deadline: never overdue, and the schedule
+ * doesn't read it.
+ */
+export function checkBackState(
+	task: Pick<Task, 'is_complete' | 'is_cancelled' | 'check_back'>,
+	today: string,
+): 'due' | 'upcoming' | null {
+	if (isClosed(task) || !task.check_back) return null;
+	return task.check_back <= today ? 'due' : 'upcoming';
+}
+
+/**
+ * The day Forecast lists a task under: when it next needs looking at. That's its
+ * check-back date (today, once that has passed) or its due date, whichever comes
+ * first; otherwise when it is planned (`effectiveDueDate`).
+ */
+export function forecastDate(
+	task: Pick<Task, 'due_date' | 'is_complete' | 'is_cancelled' | 'check_back'> & Partial<Pick<Task, 'start_date'>>,
+	resolved: ResolvedTaskDate | undefined,
+	today: string,
+): string | null {
+	const state = checkBackState(task, today);
+	if (!state) return effectiveDueDate(task, resolved);
+	const checkBack = state === 'due' ? today : task.check_back!;
+	return task.due_date && task.due_date < checkBack ? task.due_date : checkBack;
 }
 
 /**

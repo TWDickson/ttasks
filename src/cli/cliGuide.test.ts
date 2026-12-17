@@ -172,3 +172,19 @@ describe('ttasks:why', () => {
 		});
 	});
 });
+
+describe('check-back dates', () => {
+	const due = task({ id: 'a00003', name: 'Ask vendor', status: 'Hold', blocked_reason: 'Vendor', check_back: '2026-11-05' });
+	const ahead = task({ id: 'a00004', name: 'Ask council', status: 'Blocked', blocked_reason: 'Council', check_back: '2026-11-20' });
+
+	it('ttasks:next lists the ones that have come up, apart from ready work', () => {
+		const out = json(run('ttasks:next', {}, [due, ahead]));
+		expect(out.tasks).toEqual([]);
+		expect(out.check_back.map((entry: { ref: string }) => entry.ref)).toEqual(['a00003']);
+		expect(run('ttasks:next', { format: 'text' }, [due, ahead])).toMatch(/Nothing is ready.*\nCheck back on:\n {2}a00003 .*check back 2026-11-05/s);
+	});
+
+	it('ttasks:why says when', () => {
+		expect(json(run('ttasks:why', { id: 'a00004' }, [ahead])).reasons).toContain('Check back on it 2026-11-20.');
+	});
+});

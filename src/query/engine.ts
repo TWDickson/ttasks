@@ -11,7 +11,7 @@ import type {
 	TaskGroup,
 } from './types';
 import type { ResolvedTaskDate } from '../store/graph/taskGraphDates';
-import { effectiveDueDate as sharedEffectiveDueDate } from '../store/taskSchedule';
+import { effectiveDueDate as sharedEffectiveDueDate, forecastDate } from '../store/taskSchedule';
 import { addDaysLocal, endOfWeekLocal, localDateString, type WeekStart } from '../utils/dateUtils';
 import { AGENDA_BUCKET_ORDER, type AgendaBucketKey } from './agendaBuckets';
 import { filterBySearch } from './hashSearch';
@@ -292,7 +292,7 @@ function classifyAgendaBucketByDate(
  *
  * `schedule`, when given, lets a task with no explicit due date bucket by its
  * projected finish instead of always falling to "No Date". Parked work stays
- * there (see `effectiveDueDate`).
+ * there unless it has a check-back date (see `forecastDate`).
  */
 function classifyAgendaBucket(
 	task: Task,
@@ -300,7 +300,7 @@ function classifyAgendaBucket(
 	ctx: QueryContext,
 	schedule?: Map<string, ResolvedTaskDate>,
 ): AgendaBucketKey {
-	const dateBucket = classifyAgendaBucketByDate(effectiveDueDate(task, schedule), ctx.today, ctx.weekStart ?? 0);
+	const dateBucket = classifyAgendaBucketByDate(forecastDate(task, schedule?.get(task.path), ctx.today), ctx.today, ctx.weekStart ?? 0);
 	if (activeStatusBucket && task.status === activeStatusBucket && dateBucket !== 'overdue') {
 		return 'today';
 	}
@@ -328,11 +328,15 @@ function applyAgendaDateBuckets(
 		{ field: 'priority', direction: 'asc' },
 	];
 
+	// Stable over `bucketSort`, so a check-back sits on its own day within the bucket.
+	const dayOf = (task: Task) => forecastDate(task, schedule?.get(task.path), ctx.today) ?? '9999-12-31';
+	const byDay = (a: Task, b: Task) => dayOf(a).localeCompare(dayOf(b));
+
 	const groups: TaskGroup[] = [];
 	for (const key of AGENDA_BUCKET_ORDER) {
 		const bucketTasks = map.get(key) ?? [];
 		if (bucketTasks.length > 0) {
-			groups.push({ key, tasks: applySort(bucketTasks, bucketSort, schedule) });
+			groups.push({ key, tasks: applySort(bucketTasks, bucketSort, schedule).sort(byDay) });
 		}
 	}
 

@@ -24,7 +24,7 @@ export const RECOMMENDED = {
 		'repeat_monthday', 'repeat_nth_target', 'repeat_basis', 'repeat_roll',
 	],
 	multitext: ['labels', 'depends_on', 'holiday_dates', 'repeat_weekdays'],
-	date: ['created', 'status_changed', 'start_date', 'due_date', 'completed', 'repeat_until'],
+	date: ['created', 'status_changed', 'start_date', 'due_date', 'check_back', 'completed', 'repeat_until'],
 	number: [
 		'estimated_days', 'pomodoro_count', 'focused_minutes', 'repeat_every', 'repeat_month',
 		'repeat_nth', 'repeat_count',

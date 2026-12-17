@@ -194,7 +194,7 @@ Properties panel and pick **Property type**.
 | --- | --- |
 | **Text** | `ttask_type`, `ttask_name`, `ttask_area`, `ttask_status`, `ttask_priority`, `ttask_parent_task`, `ttask_blocked_reason`, `ttask_assigned_to`, `ttask_source`, `ttask_due_time`, `ttask_reminder_override`, `ttask_repeat_of`, `ttask_repeat_unit`, `ttask_repeat_monthday`¹, `ttask_repeat_nth_target`, `ttask_repeat_basis`, `ttask_repeat_roll` |
 | **List** | `ttask_labels`, `ttask_depends_on`, `ttask_holiday_dates`, `ttask_repeat_weekdays` |
-| **Date** | `ttask_created`, `ttask_status_changed`, `ttask_start_date`, `ttask_due_date`, `ttask_completed`, `ttask_repeat_until` |
+| **Date** | `ttask_created`, `ttask_status_changed`, `ttask_start_date`, `ttask_due_date`, `ttask_check_back`, `ttask_completed`, `ttask_repeat_until` |
 | **Number** | `ttask_estimated_days`, `ttask_pomodoro_count`, `ttask_focused_minutes`, `ttask_repeat_every`, `ttask_repeat_month`, `ttask_repeat_nth`, `ttask_repeat_count` |
 | **Checkbox** | `ttask_workweek_only` |
 

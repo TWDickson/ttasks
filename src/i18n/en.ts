@@ -78,6 +78,7 @@ export const en = {
 	detail: {
 		/** `blocked_reason`, shown for the blocked and hold statuses. */
 		reasonLabel: 'Reason',
+		checkBackLabel: 'Check back',
 		/** Under the projected schedule, when the chain can't meet the due date. */
 		projectedNote: 'worked out from today, dependencies and estimate',
 		projectedTentative: 'tentative: if the parked work were picked up today',
@@ -223,11 +224,13 @@ export const en = {
 			due: 'Due',
 			overdue: 'Overdue',
 			dueToday: 'Due today',
+			checkBack: 'Check back',
 			nextUp: 'Next up',
 		},
 		nextUpCount: '{shown} of {ready} ready',
 		start: 'Start',
 		startLabel: 'Start “{name}”',
+		checkBackHint: 'Parked work you asked to look at again by today. Move the date, or pick the work back up.',
 		nextUpHint: 'Ready to start: dated first, then by priority and what it unblocks.',
 		showAllOverdue: 'Show all {count}',
 		showFewerOverdue: 'Show fewer',
@@ -258,6 +261,9 @@ export const en = {
 		 *  The task stays listed under its due date (decided 2026-12-08). */
 		atRisk: 'At risk',
 		atRiskTitle: 'At risk: earliest finish {date}, after the due date.',
+		/** Badge on parked work: `check_back`. */
+		checkBack: 'Check back {date}',
+		checkBackTitle: 'When to look at this parked work again. It doesn’t change the schedule.',
 	},
 	contextMenu: {
 		/** A new task this one waits on, so it comes before it in the chain. */

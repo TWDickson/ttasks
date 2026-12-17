@@ -193,6 +193,7 @@ export function buildFixtureTasks(): Task[] {
 		area: 'Krusty Krab',
 		status: 'Hold',
 		blocked_reason: 'Delegated to Squidward; he is on his break',
+		check_back: isoDaysFromToday(0), // Today's Check back section
 		due_date: isoDaysFromToday(6),
 	});
 

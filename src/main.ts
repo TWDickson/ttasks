@@ -883,6 +883,7 @@ export default class TTasksPlugin extends Plugin implements BoardHost, DetailHos
 			parent_task: null,
 			depends_on: [],
 			blocked_reason: parsed.blocked_reason,
+			check_back: parsed.check_back,
 			assigned_to: parsed.assigned_to,
 			source: parsed.source,
 			start_date: parsed.start_date,

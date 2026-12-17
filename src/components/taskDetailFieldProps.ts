@@ -17,6 +17,7 @@ export interface TaskDetailEditableValues {
 	assigned_to: string;
 	estimated_days: number | null;
 	blocked_reason: string;
+	check_back: string;
 	repeat: RepeatRule | null;
 }
 
@@ -28,6 +29,7 @@ export interface TaskDetailFieldPropsInput {
 	blockStatus: string;
 	/** `null` in a vault with no Hold — then only Blocked takes a reason. */
 	holdStatus: string | null;
+	futureStatus: string | null;
 }
 
 export interface TaskDetailFieldPropsState {
@@ -45,6 +47,7 @@ export interface TaskDetailFieldPropsState {
 	startDateFieldProps: FieldComponentProps | null;
 	assignedToFieldProps: FieldComponentProps | null;
 	blockedReasonFieldProps: FieldComponentProps | null;
+	checkBackFieldProps: FieldComponentProps | null;
 }
 
 const EMPTY_FIELD_PROPS: TaskDetailFieldPropsState = {
@@ -62,6 +65,7 @@ const EMPTY_FIELD_PROPS: TaskDetailFieldPropsState = {
 	startDateFieldProps: null,
 	assignedToFieldProps: null,
 	blockedReasonFieldProps: null,
+	checkBackFieldProps: null,
 };
 
 function deriveInlineFieldProps(
@@ -71,7 +75,7 @@ function deriveInlineFieldProps(
 	const field = getFieldByName(fieldName);
 	if (!field) return null;
 
-	const { task, allTasks, settings, values, blockStatus, holdStatus } = input;
+	const { task, allTasks, settings, values, blockStatus, holdStatus, futureStatus } = input;
 	const props = adaptFieldForDetail(
 		field,
 		{
@@ -88,9 +92,11 @@ function deriveInlineFieldProps(
 			assigned_to: values.assigned_to,
 			estimated_days: values.estimated_days,
 			blocked_reason: values.blocked_reason,
+			check_back: values.check_back,
 			repeat: values.repeat,
 			blockStatus,
 			holdStatus,
+			futureStatus,
 		},
 		allTasks,
 		settings,
@@ -143,5 +149,6 @@ export function deriveTaskDetailFieldProps(input: TaskDetailFieldPropsInput): Ta
 		startDateFieldProps: deriveInlineFieldProps('start_date', input),
 		assignedToFieldProps: deriveInlineFieldProps('assigned_to', input),
 		blockedReasonFieldProps: deriveInlineFieldProps('blocked_reason', input),
+		checkBackFieldProps: deriveInlineFieldProps('check_back', input),
 	};
 }

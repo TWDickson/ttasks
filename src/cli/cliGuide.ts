@@ -22,7 +22,7 @@ import {
 } from './cliCore';
 import { isClosed } from '../utils/taskClosed';
 import { isTaskReady } from '../query/taskReadiness';
-import { buildTaskSchedule, type ResolvedTaskDate } from '../store/taskSchedule';
+import { buildTaskSchedule, checkBackState, type ResolvedTaskDate } from '../store/taskSchedule';
 import { formatDateISO } from '../utils/dateUtils';
 
 // ── ttasks:context ────────────────────────────────────────────────────────────
@@ -31,9 +31,9 @@ const ROLE_MEANINGS = {
 	new: 'the status a new task starts in',
 	started: 'being worked on',
 	done: 'complete; ttasks:complete sets it, and a repeating task recurs',
-	blocked: 'stuck on something outside the plan; impedes everything downstream; takes blocked-reason=',
-	'on-hold': 'parked on purpose; impedes everything downstream; takes blocked-reason=',
-	future: 'not near-term yet; impedes everything downstream',
+	blocked: 'stuck on something outside the plan; impedes everything downstream; takes blocked-reason= and check-back=',
+	'on-hold': 'parked on purpose; impedes everything downstream; takes blocked-reason= and check-back=',
+	future: 'not near-term yet; impedes everything downstream; takes check-back=',
 	cancelled: 'will not be done; closed and hidden, and holds nothing up',
 } as const;
 
@@ -76,6 +76,10 @@ export function buildRules(ctx: CliContext): Record<string, string> {
 			`Set ${block} only on the task that is actually stuck, with blocked-reason=${hold ? ` (${hold} takes one too)` : ''}. Every task waiting behind it ` +
 			'shows impeded and impeded_by on its own. Do not restatus those tasks; they clear when the blocker ' +
 			`does.${parking ? ` ${parking} propagate downstream the same way.` : ''}`,
+		checking_back:
+			'To look at parked work again on a day ("ask them next week"), set check-back= on it, not a due date: a due ' +
+			'date tells everything downstream the work finishes then. check_back never moves the schedule. ttasks:next ' +
+			'lists the ones that have come up. Move the date, or pick the work back up, which clears it.',
 		derived:
 			'impeded, impeded_by, in_cycle, scheduled_start, scheduled_end, projected, tentative and blocks are computed. Read them; ' +
 			'nothing sets them. ttasks:why explains them for one task.',
@@ -196,12 +200,19 @@ function runNext(params: CliParams, ctx: CliContext): string {
 		const { ready, waitingToStart } = readyTasks(ctx, pool);
 		const shaped = exportAll(ctx);
 		const tasks = ready.slice(0, limit).map((task) => shaped.get(task.path)!);
+		const checkBack = pool
+			.filter((task) => checkBackState(task, ctx.today) === 'due')
+			.sort((a, b) => a.check_back!.localeCompare(b.check_back!) || a.name.localeCompare(b.name))
+			.map((task) => shaped.get(task.path)!);
 
 		if (format === 'text') {
-			if (!tasks.length) return `Nothing is ready to work on today (${ctx.today}).`;
-			return [...tasks.map(textLine), ...(ready.length > limit ? [`… ${ready.length - limit} more ready`] : [])].join('\n');
+			return [
+				...(tasks.length ? tasks.map(textLine) : [`Nothing is ready to work on today (${ctx.today}).`]),
+				...(ready.length > limit ? [`… ${ready.length - limit} more ready`] : []),
+				...(checkBack.length ? ['Check back on:', ...checkBack.map((task) => `  ${textLine(task)}`)] : []),
+			].join('\n');
 		}
-		return pretty({ today: ctx.today, count: tasks.length, ready_total: ready.length, waiting_to_start: waitingToStart, tasks });
+		return pretty({ today: ctx.today, count: tasks.length, ready_total: ready.length, waiting_to_start: waitingToStart, tasks, ...(checkBack.length ? { check_back: checkBack } : {}) });
 	});
 }
 
@@ -317,6 +328,7 @@ export function explainTask(ctx: CliContext, task: Task) {
 	if (task.status === block || (hold && task.status === hold)) {
 		reasons.push(sentence(`Its status is ${task.status}${task.blocked_reason ? `: ${task.blocked_reason}` : ', with no reason given'}`));
 	} else if (task.status === future) reasons.push(`Its status is ${task.status}.`);
+	if (checkBackState(task, ctx.today)) reasons.push(`Check back on it ${task.check_back}.`);
 	if (view.impeded) reasons.push(`It is impeded (${view.impeded}) by ${(view.impeded_by ?? []).join(', ') || 'an upstream task'}. Clear that, not this task.`);
 	if (view.in_cycle) reasons.push('It is in a dependency loop, so it has no schedule. Remove one of the dependencies.');
 	const waitingOn = isClosed(task) ? [] : waitTree(task, byPath, shaped, new Set([task.path]), 0);
@@ -397,7 +409,7 @@ export function guideCommands(all: () => readonly CliCommand[]): CliCommand[] {
 		},
 		{
 			id: 'ttasks:next',
-			description: 'What can be worked on today: open, unimpeded, already startable. Started work first.',
+			description: 'What can be worked on today: open, unimpeded, already startable, started work first. Also parked work due a check back.',
 			flags: {
 				area: { value: '<a,b>', description: 'Only these areas' },
 				parent: { value: '<hash|name>', description: 'Only this project' },

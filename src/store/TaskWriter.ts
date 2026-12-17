@@ -17,6 +17,7 @@ import { deleteFileSafely, buildDeleteDeps } from '../integration/safeDelete';
 import { buildAliasedLink } from '../integration/relationshipLink';
 import { stripMdExt } from '../utils/pathUtils';
 import { buildRestoreInput } from './taskRestore';
+import { isParkedStatus } from '../schema/fieldVisibility';
 import { linkReferencesTaskPath } from './relationshipLinkMatch';
 import { syncCompletionToSource } from '../integration/completionSync';
 import { mutateLinkArray } from '../utils/arrayUtils';
@@ -107,6 +108,7 @@ export class TaskWriter {
 			...input,
 			start_date: computeStartOnStatusChange(undefined, input.status, policy.start, input.start_date, today) ?? input.start_date,
 			completed: input.status === policy.completion ? input.completed : null,
+			check_back: isParkedStatus(input.status, policy) ? input.check_back ?? null : null,
 			depends_on: sanitizedDependsOn,
 			id: shortId,
 			slug,
@@ -153,6 +155,7 @@ export class TaskWriter {
 		let derivedStatusChanged: string | undefined;
 		let derivedCompleted: string | null | undefined;
 		let derivedStart: string | undefined;
+		let clearsCheckBack = false;
 
 		try {
 			await this.app.fileManager.processFrontMatter(file, (fm) => {
@@ -200,6 +203,12 @@ export class TaskWriter {
 					writeStoredField(fm, 'completed', nextCompleted);
 					derivedCompleted = nextCompleted;
 				}
+
+				// A check-back date belongs to parked work; picking it up or closing it ends that.
+				if (updates.status !== undefined && !isParkedStatus(updates.status, this.plugin.statusPolicy)) {
+					writeStoredField(fm, 'check_back', null);
+					clearsCheckBack = true;
+				}
 			});
 		} catch (error) {
 			this.plugin.logError(`update failed for ${normalizedPath}: ${String(error)}`);
@@ -212,7 +221,7 @@ export class TaskWriter {
 		// 'changed' event (which can be delayed, debounced, or skipped when
 		// processFrontMatter produces no textual change). The event-driven
 		// rescan later reconciles from the file as the source of truth.
-		this.applyOptimisticUpdate(normalizedPath, updates, writtenFields, derivedStatusChanged, derivedCompleted, derivedStart);
+		this.applyOptimisticUpdate(normalizedPath, updates, writtenFields, derivedStatusChanged, derivedCompleted, derivedStart, clearsCheckBack);
 
 		if (currentTask && typeof updates.status === 'string') {
 			const completionStatus = this.plugin.statusPolicy.completion;
@@ -247,6 +256,7 @@ export class TaskWriter {
 		derivedStatusChanged: string | undefined,
 		derivedCompleted: string | null | undefined,
 		derivedStart: string | undefined,
+		clearsCheckBack: boolean,
 	): void {
 		this.tasks.update((tasks) => {
 			const idx = tasks.findIndex((task) => task.path === normalizedPath);
@@ -268,6 +278,7 @@ export class TaskWriter {
 			if (derivedCompleted !== undefined) next.completed = derivedCompleted;
 
 			if (derivedStart !== undefined) next.start_date = derivedStart;
+			if (clearsCheckBack) next.check_back = null;
 
 			Object.assign(next, statusFlags(next.status, this.plugin.statusPolicy));
 			next.is_inbox = next.area === null;

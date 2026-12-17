@@ -2,9 +2,9 @@ import type { Task } from '../types';
 import { daysBetweenLocal } from '../utils/dateUtils';
 import { isClosed } from '../utils/taskClosed';
 import { resolveStaleDate } from './statusChanged';
-import { dueState } from './taskSchedule';
+import { checkBackState, dueState } from './taskSchedule';
 
-export type ReminderRuleId = 'due-today' | 'due-time-passed' | 'overdue' | 'lead-time' | 'stale';
+export type ReminderRuleId = 'due-today' | 'due-time-passed' | 'overdue' | 'lead-time' | 'stale' | 'check-back';
 
 export interface FiredReminder {
 	ruleId: ReminderRuleId;
@@ -44,6 +44,9 @@ export function evaluateReminders(
 	if (isClosed(task)) return [];
 
 	const fired: FiredReminder[] = [];
+
+	const checkBack = checkCheckBack(task, today);
+	if (checkBack) fired.push(checkBack);
 
 	const dueToday = checkDueToday(task, today);
 	if (dueToday) {
@@ -87,6 +90,17 @@ export function checkDueTimePassed(task: Task, today: string, nowTime: string): 
 		taskPath: task.path,
 		taskName: task.name,
 		message: formatDueTimePassedMessage(task.name, task.due_time),
+	};
+}
+
+/** Parked work to look at again: the day it comes up, then daily until it's dealt with. */
+export function checkCheckBack(task: Task, today: string): FiredReminder | null {
+	if (checkBackState(task, today) !== 'due') return null;
+	return {
+		ruleId: 'check-back',
+		taskPath: task.path,
+		taskName: task.name,
+		message: `Check back: ${task.name}`,
 	};
 }
 

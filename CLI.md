@@ -54,6 +54,11 @@ agent coming to it cold:
 - **Blocked, Hold and Future spread downstream.** Set them only on the task
   that is actually stuck. Everything waiting behind it shows `impeded` and
   `impeded_by` by itself, and clears when the blocker does.
+- **To look at parked work again on a day, set `check-back=`, not a due date.**
+  A due date on a parked task tells everything behind it that the work finishes
+  then. `check_back` never moves the schedule. It shows in Today and Forecast
+  when it comes up, in `ttasks:next`, and as a reminder. Picking the work back
+  up, completing it or cancelling it clears the date.
 - **Computed fields are read-only:** `impeded`, `impeded_by`, `in_cycle`,
   `scheduled_start`, `scheduled_end`, `projected`, `tentative`, `blocks`.
 
@@ -139,7 +144,8 @@ that aren't impeded, parked (blocked/hold/future), in a loop, or given a start
 date still to come. Work already started
 comes first, then by due date (or computed finish), then priority.
 `area=`, `parent=`, `limit=` (default 10), `format=json|text`. JSON adds
-`ready_total` and `waiting_to_start`.
+`ready_total` and `waiting_to_start`, plus `check_back`: parked tasks whose
+check-back date has come, when there are any.
 
 ## `ttasks:why`
 
@@ -286,6 +292,7 @@ Every write answers in one shape:
 | `parent=<task>` | `parent` | The project it belongs to. *Clearable* |
 | `depends-on=<a,b>` | `depends_on` | Tasks it waits on. A loop is refused. *Clearable*. `update` also takes `add-depends-on=` / `remove-depends-on=`; removing takes the hash of an archived or missing task too, so a dangling link can be cleared |
 | `blocked-reason=` | `blocked_reason` | What it waits on; goes with your blocked or hold status. *Clearable* |
+| `check-back=` | `check_back` | When to look at parked work again; goes with your blocked, hold or future status. Never moves the schedule. *Clearable* |
 | `assigned-to=` | `assigned_to` | *Clearable* |
 | `source=` | `source` | Where it came from (a chat, an email). *Clearable* |
 | `start-date=` / `due-date=` | `start_date` / `due_date` | Usually leave blank (see above). *Clearable*: `none` hands it back to the schedule |

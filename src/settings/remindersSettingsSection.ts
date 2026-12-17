@@ -51,7 +51,7 @@ export function renderRemindersSettingsSection(params: RenderRemindersSettingsPa
 
 	new Setting(containerEl)
 		.setName('Due today')
-		.setDesc('Notify when a task is due today.')
+		.setDesc('Notify when a task is due today, or a parked task reaches its check-back date.')
 		.addToggle(toggle => toggle
 			.setValue(r.ruleDueToday)
 			.onChange(async (value) => {

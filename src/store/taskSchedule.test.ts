@@ -1,6 +1,6 @@
 import { describe, expect, it } from 'vitest';
 import type { Task } from '../types';
-import { buildTaskSchedule, effectiveDueDate, resolveAtRiskFinish, resolveProjectedSchedule, resolveInferredDueDate } from './taskSchedule';
+import { buildTaskSchedule, checkBackState, effectiveDueDate, forecastDate, resolveAtRiskFinish, resolveProjectedSchedule, resolveInferredDueDate } from './taskSchedule';
 import type { ResolvedTaskDate } from './graph/taskGraphDates';
 
 const TODAY = '2026-04-01';
@@ -183,5 +183,31 @@ describe('effectiveDueDate', () => {
 		expect(effectiveDueDate({ due_date: '2026-04-09' }, resolvedDate('2026-04-01', '2026-04-20', true))).toBe('2026-04-09');
 		expect(effectiveDueDate({ due_date: null }, resolvedDate('2026-04-01', '2026-04-20', true))).toBe('2026-04-20');
 		expect(effectiveDueDate({ due_date: null }, undefined)).toBeNull();
+	});
+});
+
+describe('check-back dates', () => {
+	const parked = (overrides: Partial<Task>) => makeTask({ path: 'Tasks/p.md', name: 'P', status: 'Hold', ...overrides });
+
+	it('is due from its day on, and never on closed work', () => {
+		expect(checkBackState(parked({ check_back: '2026-04-02' }), TODAY)).toBe('upcoming');
+		expect(checkBackState(parked({ check_back: TODAY }), TODAY)).toBe('due');
+		expect(checkBackState(parked({ check_back: '2026-03-01' }), TODAY)).toBe('due');
+		expect(checkBackState(parked({ check_back: TODAY, is_cancelled: true }), TODAY)).toBeNull();
+		expect(checkBackState(parked({}), TODAY)).toBeNull();
+	});
+
+	it('Forecast lists the task then, or on an earlier due date; a passed one counts as today', () => {
+		expect(forecastDate(parked({ check_back: '2026-04-08' }), undefined, TODAY)).toBe('2026-04-08');
+		expect(forecastDate(parked({ check_back: '2026-04-08', due_date: '2026-04-20' }), undefined, TODAY)).toBe('2026-04-08');
+		expect(forecastDate(parked({ check_back: '2026-04-08', due_date: '2026-04-05' }), undefined, TODAY)).toBe('2026-04-05');
+		expect(forecastDate(parked({ check_back: '2026-03-01' }), undefined, TODAY)).toBe(TODAY);
+	});
+
+	it('never moves the schedule', () => {
+		const dates = (check_back: string | null) => [...buildTaskSchedule([
+			parked({ check_back }), makeTask({ path: 'Tasks/q.md', name: 'Q', depends_on: ['Tasks/p.md'] }),
+		], { today: TODAY })].map(([path, entry]) => [path, entry.start, entry.end]);
+		expect(dates('2026-05-01')).toEqual(dates(null));
 	});
 });

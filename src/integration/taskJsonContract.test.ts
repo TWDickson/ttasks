@@ -10,7 +10,7 @@ const FULL_TASK: Task = {
 	id: '0a1b2c', slug: 'task', path: 'Tasks/0a1b2c-task.md', type: 'task', name: 'A task',
 	area: 'Work', status: 'Active', priority: 'High', labels: ['bug'],
 	parent_task: 'Tasks/ffffff-project.md', depends_on: ['Tasks/eeeeee-dep.md'], blocks: ['Tasks/dddddd-next.md'],
-	blocked_reason: 'vendor', assigned_to: 'me', source: 'email',
+	blocked_reason: 'vendor', check_back: '2026-07-08', assigned_to: 'me', source: 'email',
 	start_date: '2026-07-01', due_date: '2026-07-10', due_time: '09:00', estimated_days: 2,
 	workweek_only: true, holiday_dates: ['2026-07-04'],
 	created: '2026-06-01', completed: '2026-07-09', status_changed: '2026-07-09',
@@ -60,7 +60,7 @@ describe('derived import lists', () => {
 	it('keeps the whitelist in its long-standing order', () => {
 		expect(IMPORT_UPDATABLE_FIELDS).toEqual([
 			'name', 'status', 'priority', 'area', 'labels',
-			'blocked_reason', 'assigned_to', 'source',
+			'blocked_reason', 'check_back', 'assigned_to', 'source',
 			'start_date', 'due_date', 'due_time', 'estimated_days', 'completed',
 			'recurrence', 'recurrence_type', 'pomodoro_count', 'focused_minutes',
 		]);

@@ -31,6 +31,7 @@ export interface ParsedImportTask {
 	/** Tasks (by ref or name) to unlink from depends_on. */
 	remove_depends_on: string[];
 	blocked_reason: string;
+	check_back: string | null;
 	assigned_to: string;
 	source: string;
 	start_date: string | null;
@@ -95,6 +96,7 @@ function normalizeOne(raw: Record<string, unknown>): ParsedImportTask {
 		depends_on: asStringArray(raw.depends_on),
 		remove_depends_on: asStringArray(raw.remove_depends_on),
 		blocked_reason: asStringOr(raw.blocked_reason, ''),
+		check_back: asString(raw.check_back),
 		assigned_to: asStringOr(raw.assigned_to, ''),
 		source: asStringOr(raw.source, ''),
 		start_date: asString(raw.start_date),

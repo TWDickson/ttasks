@@ -11,7 +11,7 @@
 	import { getTaskDateBadge } from './taskDateMeta';
 	import { t } from '../i18n';
 	import { formatHumanDate } from '../utils/dateUtils';
-	import { resolveAtRiskFinish, resolveInferredDueDate, type ResolvedTaskDate } from '../store/taskSchedule';
+	import { checkBackState, resolveAtRiskFinish, resolveInferredDueDate, type ResolvedTaskDate } from '../store/taskSchedule';
 	import { buildDepCountBadge, isFieldEnabled, type KanbanCardField } from './kanbanCardFields';
 	import { deserializeCollapsed, isColumnCollapsed, serializeCollapsed, toggleColumnCollapse } from './kanbanCollapse';
 	import { icon } from '../utils/icon';
@@ -271,6 +271,7 @@
 									{/if}
 									{#if isFieldEnabled(kanbanCardFields, 'dueDate')}
 										{@const badge = getDateBadge(task, $today)}
+										{@const checkBack = checkBackState(task, $today) ? task.check_back ?? null : null}
 										{@const atRiskFinish = getAtRiskFinish(task)}
 										{#if badge}
 											<span
@@ -281,7 +282,7 @@
 											>
 												{badge.label}
 											</span>
-										{:else}
+										{:else if !checkBack}
 											{@const inferredDue = getInferredDue(task)}
 											{#if inferredDue}
 												<span
@@ -290,6 +291,9 @@
 													title={schedule?.get(task.path)?.tentative ? t('dates.tentativeTitle') : t('dates.projectedTitle')}
 												>~{formatHumanDate(inferredDue, $today)}</span>
 											{/if}
+										{/if}
+										{#if checkBack}
+											<span class="tt-badge" title={t('dates.checkBackTitle')}>{t('dates.checkBack', { date: formatHumanDate(checkBack, $today) })}</span>
 										{/if}
 										{#if atRiskFinish}
 											<span

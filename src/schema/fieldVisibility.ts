@@ -35,3 +35,18 @@ export function takesReason(
 	const hold = (configuredHoldStatus ?? '').trim().toLowerCase();
 	return !!hold && status.trim().toLowerCase() === hold;
 }
+
+/** The statuses that park work, as `StatusPolicy` names them. */
+export interface ParkingStatuses {
+	block: string | null;
+	hold: string | null;
+	future: string | null;
+}
+
+/**
+ * True when a status parks work (Blocked, Hold or Future), so the task can carry
+ * a check-back date: when to look at it again.
+ */
+export function isParkedStatus(status: unknown, { block, hold, future }: ParkingStatuses): boolean {
+	return typeof status === 'string' && status !== '' && [block, hold, future].includes(status);
+}

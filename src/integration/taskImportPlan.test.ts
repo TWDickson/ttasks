@@ -60,6 +60,7 @@ function parsed(overrides: Partial<ParsedImportTask> = {}): ParsedImportTask {
 		depends_on: [],
 		remove_depends_on: [],
 		blocked_reason: '',
+		check_back: null,
 		assigned_to: '',
 		source: '',
 		start_date: null,

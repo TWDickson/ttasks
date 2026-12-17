@@ -159,7 +159,8 @@ const AI_IMPORT_META_BASE: Omit<TaskJsonMeta, 'validValues'> = {
 		'data — "scheduled_start"/"scheduled_end" already show when the chain puts the work. Do not fill ' +
 		'blank dates in and do not flag them. To make something take longer, set "estimated_days". Set ' +
 		'"due_date" ONLY for a real external deadline; everything downstream waits for it. ' +
-		'"start_date" means not before that date.',
+		'"start_date" means not before that date. "check_back" is when to look at parked work again; it ' +
+		'moves nothing.',
 	sequences:
 		'To order work, send "depends_on" listing what must finish first, by ref or name. Entries you ' +
 		'create in the same reply can be referenced by name. This adds links and keeps existing ones. ' +
@@ -229,6 +230,8 @@ export interface ExportedTask {
 	in_cycle?: boolean;
 	blocks?: string[];
 	blocked_reason?: string;
+	/** When to look at parked work again. */
+	check_back?: string | null;
 	assigned_to?: string;
 	source?: string;
 	start_date: string | null;
@@ -308,6 +311,7 @@ function exportOne(
 			impeded_by: derived?.impeded_by,
 			in_cycle: derived?.in_cycle,
 			blocked_reason: task.blocked_reason || undefined,
+			check_back: task.check_back || undefined,
 			assigned_to: task.assigned_to || undefined,
 			start_date: task.start_date,
 			due_date: task.due_date,
@@ -342,6 +346,7 @@ function exportOne(
 		depends_on: [...task.depends_on],
 		blocks: [...task.blocks],
 		blocked_reason: task.blocked_reason,
+		check_back: task.check_back ?? null,
 		assigned_to: task.assigned_to,
 		source: task.source,
 		start_date: task.start_date,

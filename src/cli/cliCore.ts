@@ -323,6 +323,7 @@ export function textLine(task: ExportedTask): string {
 		task.area,
 		task.due_date ? `due ${task.due_date}${task.due_time ? ` ${task.due_time}` : ''}`
 			: task.scheduled_end ? `projected ${task.scheduled_end}${task.tentative ? ' (tentative)' : ''}` : null,
+		task.check_back ? `check back ${task.check_back}` : null,
 		task.parent ? `in ${task.parent}` : null,
 		task.impeded ? `impeded (${task.impeded})` : null,
 	].filter(Boolean);
@@ -331,7 +332,7 @@ export function textLine(task: ExportedTask): string {
 		+ (extras.length ? `  · ${extras.join(' · ')}` : '');
 }
 
-const TSV_COLUMNS = ['ref', 'name', 'type', 'status', 'priority', 'area', 'labels', 'parent', 'due_date', 'due_time', 'scheduled_end', 'impeded', 'completed', 'projected', 'tentative'] as const;
+const TSV_COLUMNS = ['ref', 'name', 'type', 'status', 'priority', 'area', 'labels', 'parent', 'due_date', 'due_time', 'scheduled_end', 'impeded', 'completed', 'projected', 'tentative', 'check_back'] as const;
 
 function tsvCell(value: unknown): string {
 	if (value === null || value === undefined) return '';

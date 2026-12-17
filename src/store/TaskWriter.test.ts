@@ -72,7 +72,7 @@ function makeWriterForUpdateTest(initialFrontmatter: Record<string, unknown>, se
 
 	const plugin = {
 		settings: {
-			statuses: ['Active', 'In Progress', 'Done'],
+			statuses: ['Active', 'In Progress', 'Hold', 'Blocked', 'Done'],
 			completionStatus: 'Done',
 		},
 		// Mirrors TTasksPlugin.statusPolicy: resolved from this fake's settings.
@@ -279,6 +279,16 @@ describe('TaskWriter.update status_changed transitions', () => {
 		// A JSON import can name both.
 		await stale.writer.update(stale.file.path, { status: 'Active', completed: '2026-05-02' });
 		expect(stale.frontmatter).not.toHaveProperty(fmKey('completed'));
+	});
+
+	it('drops the check-back date when parked work is picked up, and keeps it between parked statuses', async () => {
+		const { writer, file, frontmatter, tasks } = makeWriterForUpdateTest(
+			{ status: 'Hold', check_back: '2026-06-01' }, { status: 'Hold', check_back: '2026-06-01' });
+		await writer.update(file.path, { status: 'Blocked' });
+		expect(frontmatter[fmKey('check_back')]).toBe('2026-06-01');
+		await writer.update(file.path, { status: 'Active' });
+		expect(frontmatter).not.toHaveProperty(fmKey('check_back'));
+		expect(get(tasks)[0].check_back).toBeNull();
 	});
 
 	it('completes as of a given day, and never restamps a finished task', async () => {

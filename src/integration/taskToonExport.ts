@@ -49,7 +49,7 @@ export const TOON_TASK_COLUMNS = [
 	'depends_on', 'impeded', 'impeded_by', 'in_cycle',
 	'start_date', 'due_date', 'scheduled_start', 'scheduled_end', 'projected', 'tentative',
 	'estimated_days', 'completed',
-	'assigned_to', 'blocked_reason', 'pomodoro_count', 'focused_minutes',
+	'assigned_to', 'blocked_reason', 'check_back', 'pomodoro_count', 'focused_minutes',
 ] as const;
 
 type ToonColumn = (typeof TOON_TASK_COLUMNS)[number];

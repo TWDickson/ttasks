@@ -7,7 +7,7 @@
 	import { getTaskDateBadge } from './taskDateMeta';
 	import { formatHumanDate } from '../utils/dateUtils';
 	import { canShowInlineReopen } from './taskRowActions';
-	import { resolveAtRiskFinish, resolveInferredDueDate, type ResolvedTaskDate } from '../store/taskSchedule';
+	import { checkBackState, resolveAtRiskFinish, resolveInferredDueDate, type ResolvedTaskDate } from '../store/taskSchedule';
 	import type { ImpedimentBadge } from '../query/taskImpediment';
 	import type { BadgePalette } from '../utils/badgePalette';
 	import { icon } from '../utils/icon';
@@ -51,7 +51,9 @@
 	export let impediment: ImpedimentBadge | undefined = undefined;
 
 	$: dateBadge = getTaskDateBadge(task, $today);
-	$: inferredDue = schedule ? resolveInferredDueDate(task, schedule.get(task.path)) : null;
+	$: checkBack = checkBackState(task, $today) ? task.check_back ?? null : null;
+	// On parked work the check-back date replaces the tentative projection.
+	$: inferredDue = schedule && !checkBack ? resolveInferredDueDate(task, schedule.get(task.path)) : null;
 	$: tentative = schedule?.get(task.path)?.tentative ?? false;
 	$: atRiskFinish = schedule ? resolveAtRiskFinish(task, schedule.get(task.path)) : null;
 
@@ -189,6 +191,9 @@
 					class:tt-badge-tentative={tentative}
 					title={tentative ? t('dates.tentativeTitle') : t('dates.projectedTitle')}
 				>~{formatHumanDate(inferredDue, $today)}</span>
+			{/if}
+			{#if checkBack}
+				<span class="tt-badge" title={t('dates.checkBackTitle')}>{t('dates.checkBack', { date: formatHumanDate(checkBack, $today) })}</span>
 			{/if}
 			{#if atRiskFinish}
 				<span

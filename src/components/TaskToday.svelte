@@ -67,7 +67,7 @@
 	$: shownOverdue = showAllOverdue ? plan.overdue : plan.overdue.slice(0, OVERDUE_CAP);
 	$: dueCount = plan.overdue.length + plan.dueToday.length;
 	$: isEmpty = plan.projects.length === 0 && plan.inProgress.length === 0
-		&& dueCount === 0 && plan.nextUp.length === 0;
+		&& dueCount === 0 && plan.checkBack.length === 0 && plan.nextUp.length === 0;
 
 	// The project-card count the user tapped. Kept by path + kind, not by object,
 	// so it survives the plan being rebuilt on every store change.
@@ -239,6 +239,20 @@
 						{/each}
 					</ul>
 				{/if}
+			</section>
+		{/if}
+
+		{#if plan.checkBack.length > 0}
+			<section class="tt-group">
+				<h3 class="tt-group-heading" title={t('today.checkBackHint')}>{t('today.section.checkBack')}<span class="tt-count">{plan.checkBack.length}</span></h3>
+				<ul class="tt-task-list">
+					{#each plan.checkBack as task (task.path)}
+						<TaskRow {task} {schedule} {palette} {onOpen} {onContextMenu} {onHoverPreview} {onOpenCaptured}
+							impediment={impedimentBadges?.get(task.path)}
+							active={$activeTaskPath === task.path}
+							{selectable} selected={selectedPaths.has(task.path)} {onSelect} />
+					{/each}
+				</ul>
 			</section>
 		{/if}
 

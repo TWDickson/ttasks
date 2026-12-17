@@ -4,7 +4,7 @@
  * Today answers "what do I work on now", so it is a fixed mashup rather than a
  * query with one grouping:
  *
- *   Open projects → In progress → Due (overdue, then due today) → Next up
+ *   Open projects → In progress → Due (overdue, then due today) → Check back → Next up
  *
  * - **Open projects** are cards: progress, the next ready task, and counts of
  *   what needs attention (overdue, blocked, at risk, on hold, in progress).
@@ -13,6 +13,8 @@
  * - **Due** is what the engine calls due (`dueState`): due dates you set, never
  *   projections, which would put most ready work here every day. Ready work is
  *   Next up's job.
+ * - **Check back** is parked work whose check-back date has come. One that is
+ *   also due is listed under Due only.
  * - **Next up** is ready work: not started, dependencies done, nothing Blocked /
  *   Hold / Future reaching it, and not scheduled to start later. Tasks with a
  *   date (explicit or projected) rank above undated ones (Taylor, 2026-12-09);
@@ -22,7 +24,7 @@
  */
 import type { Task, TaskPriority } from '../types';
 import { normalizeTaskPath } from '../store/graph/taskGraph';
-import { dueState, effectiveDueDate, resolveAtRiskFinish, slippedDate, type ResolvedTaskDate } from '../store/taskSchedule';
+import { checkBackState, dueState, effectiveDueDate, resolveAtRiskFinish, slippedDate, type ResolvedTaskDate } from '../store/taskSchedule';
 import type { ImpedimentKind, ImpedimentState } from './taskImpediment';
 import { isTaskReady } from './taskReadiness';
 import { isClosed } from '../utils/taskClosed';
@@ -61,6 +63,8 @@ export interface TodayPlan {
 	 */
 	slippedCount: number;
 	dueToday: Task[];
+	/** Parked work to look at again by now, oldest date first. */
+	checkBack: Task[];
 	/** Ranked ready tasks, capped at `nextUpLimit`. */
 	nextUp: Task[];
 	/** How many tasks were ready before the cap. */
@@ -158,6 +162,11 @@ export function buildTodayPlan(input: TodayPlanInput): TodayPlan {
 			|| (a.due_time ?? '99:99').localeCompare(b.due_time ?? '99:99')
 			|| byName(a, b));
 	const listed = new Set([...overdue, ...dueToday].map((task) => task.path));
+	const checkBack = open
+		.filter((task) => task.status !== startStatus && !listed.has(task.path) && checkBackState(task, today) === 'due')
+		.sort((a, b) => (a.check_back ?? '').localeCompare(b.check_back ?? '')
+			|| PRIORITY_RANK[a.priority] - PRIORITY_RANK[b.priority]
+			|| byName(a, b));
 	const ready = rank(notStarted.filter((task) => !listed.has(task.path) && isReady(task)));
 
 	// Children per project, from the whole store so the counts don't move with
@@ -218,6 +227,7 @@ export function buildTodayPlan(input: TodayPlanInput): TodayPlan {
 		overdueCount: openTasks.filter((task) => dueState(task, today) === 'overdue').length,
 		slippedCount: openTasks.filter((task) => slippedDate(task, schedule.get(task.path), today, input.slipThresholdDays) !== null).length,
 		dueToday,
+		checkBack,
 		nextUp: ready.slice(0, limit),
 		readyCount: ready.length,
 	};

@@ -55,6 +55,7 @@ export const TASK_JSON_CONTRACT = {
 	area: { keys: ['area'], export: both, import: 'set' },
 	labels: { keys: ['labels'], export: both, import: 'set' },
 	blocked_reason: { keys: ['blocked_reason'], export: both, import: 'set' },
+	check_back: { keys: ['check_back'], export: both, import: 'set' },
 	assigned_to: { keys: ['assigned_to'], export: both, import: 'set' },
 	// Provenance noise for an AI reader, so 'ai' leaves it out; still settable.
 	source: { keys: ['source'], export: fullOnly, import: 'set' },

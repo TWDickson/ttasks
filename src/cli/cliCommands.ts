@@ -152,6 +152,7 @@ function runShow(params: CliParams, ctx: CliContext): string {
 		if (shown.depends_on.length) lines.push(`depends on: ${shown.depends_on.join(', ')}`);
 		if (shown.impeded_by?.length) lines.push(`impeded by: ${shown.impeded_by.join(', ')}`);
 		if (shown.blocked_reason) lines.push(`reason: ${shown.blocked_reason}`);
+		if (shown.check_back) lines.push(`check back: ${shown.check_back}`);
 		if (shown.notes) lines.push('', shown.notes);
 		return lines.join('\n');
 	});

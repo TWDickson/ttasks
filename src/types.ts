@@ -25,6 +25,9 @@ export interface Task {
 	depends_on: string[];
 	blocks: string[];
 	blocked_reason: string;
+	// When to look at parked work again ("ask them next week"). Only Blocked, Hold
+	// and Future tasks carry one; leaving those clears it. Never read by the schedule.
+	check_back?: string | null;
 
 	// Assignment
 	assigned_to: string;

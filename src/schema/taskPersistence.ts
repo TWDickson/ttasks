@@ -134,6 +134,7 @@ export const TASK_PERSISTENCE: PersistenceTable = {
 	parent_task: createOnly('ttask_parent_task', 'link'),
 	depends_on: createOnly('ttask_depends_on', 'links'),
 	blocked_reason: editable('ttask_blocked_reason', 'text'),
+	check_back: editable('ttask_check_back', 'date'),
 
 	assigned_to: editable('ttask_assigned_to', 'text'),
 	source: editable('ttask_source', 'text'),

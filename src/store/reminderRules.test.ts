@@ -159,3 +159,12 @@ describe('what is not due', () => {
 		expect(evaluateReminders(task, '2026-04-16', 3, 7, 'In Progress', '10:00')).toEqual([]);
 	});
 });
+
+describe('check-back reminder', () => {
+	it('fires from the check-back date on, for parked work only while it is open', () => {
+		const rules = (overrides: Partial<Task>) => evaluateReminders(makeTask({ due_date: null, start_date: null, status: 'Hold', ...overrides }), '2026-04-10', 1, 7, 'In Progress', '09:00').map((fired) => fired.ruleId);
+		expect(rules({ check_back: '2026-04-10' })).toEqual(['check-back']);
+		expect(rules({ check_back: '2026-04-11' })).toEqual([]);
+		expect(rules({ check_back: '2026-04-10', is_complete: true })).toEqual([]);
+	});
+});

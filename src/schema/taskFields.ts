@@ -1,6 +1,6 @@
 import type { FieldDefinition } from './types';
 import type { Task } from '../types';
-import { takesReason } from './fieldVisibility';
+import { isParkedStatus, takesReason } from './fieldVisibility';
 import { isIsoDateString, parseIsoDate } from '../utils/dateUtils';
 import { PRIORITIES, PRIORITY_COLORS } from '../constants';
 import { REPEAT_PRESETS } from '../repeat/presets';
@@ -241,6 +241,22 @@ const TASK_FIELD_UI = {
 		section: 'advanced',
 		placeholder: 'What is it waiting on?',
 		visible: (values) => takesReason(values.status, values.blockStatus, values.holdStatus),
+	},
+
+	check_back: {
+		label: 'Check back',
+		type: 'date',
+		section: 'advanced',
+		dateHasButtons: true,
+		visible: (values) => isParkedStatus(values.status, {
+			block: values.blockStatus ?? null, hold: values.holdStatus ?? null, future: values.futureStatus ?? null,
+		}),
+		validators: [
+			{
+				name: 'date-format',
+				validate: VALIDATORS.dateFormat,
+			},
+		],
 	},
 
 	source: {

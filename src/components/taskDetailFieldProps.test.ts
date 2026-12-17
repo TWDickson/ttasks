@@ -63,6 +63,7 @@ describe('deriveTaskDetailFieldProps', () => {
 			settings: makeSettings(),
 			blockStatus: 'Blocked',
 			holdStatus: 'Hold',
+			futureStatus: 'Future',
 			values: {
 				name: '',
 				status: 'Active',
@@ -75,6 +76,7 @@ describe('deriveTaskDetailFieldProps', () => {
 				start_date: '',
 				assigned_to: '',
 				estimated_days: null,
+				check_back: '',
 				blocked_reason: '',
 				repeat: null,
 			},
@@ -96,6 +98,7 @@ describe('deriveTaskDetailFieldProps', () => {
 			settings: makeSettings(),
 			blockStatus: 'Blocked',
 			holdStatus: 'Hold',
+			futureStatus: 'Future',
 			values: {
 				name: task.name,
 				status: task.status,
@@ -108,6 +111,7 @@ describe('deriveTaskDetailFieldProps', () => {
 				start_date: task.start_date ?? '',
 				assigned_to: task.assigned_to ?? '',
 				estimated_days: task.estimated_days,
+				check_back: task.check_back ?? '',
 				blocked_reason: task.blocked_reason ?? '',
 				repeat: task.repeat ?? null,
 			},

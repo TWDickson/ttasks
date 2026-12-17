@@ -144,7 +144,7 @@ describe('the reply shape', () => {
 
 	it('names every field flag after the output field it sets', () => {
 		const shown = Object.keys(json(CLI_COMMANDS.find((command) => command.id === 'ttasks:show')!.run({ id: 'aaa111' }, context(ALL), fakeStore(ALL).actions) as string));
-		const output = new Set([...shown, 'parent', 'recurrence', 'recurrence_type', 'source', 'workweek_only', 'assigned_to', 'blocked_reason', 'start_date', 'due_date', 'due_time', 'estimated_days']);
+		const output = new Set([...shown, 'parent', 'recurrence', 'recurrence_type', 'source', 'workweek_only', 'assigned_to', 'blocked_reason', 'check_back', 'start_date', 'due_date', 'due_time', 'estimated_days']);
 		for (const flag of FIELD_FLAG_NAMES) expect(output, flag).toContain(flag.replace(/-/g, '_'));
 	});
 });
@@ -587,5 +587,35 @@ describe('archived tasks in CLI writes', () => {
 		const command = CLI_COMMANDS.find((candidate) => candidate.id === 'ttasks:update')!;
 		await command.run({ id: 'www001', 'remove-depends-on': '7c2f9a' }, { ...store.ctx(), archived: ARCHIVED }, store.actions);
 		expect(store.calls).toEqual([`remove ${waiting.path} -> Archive/2026/10/7c2f9a-old-work`]);
+	});
+});
+
+describe('check-back=', () => {
+	const held = task({ id: 'abc010', name: 'Held', status: 'Hold', blocked_reason: 'Vendor', check_back: '2026-11-13' });
+
+	it('is set with a parked status, and moves nothing in the schedule', async () => {
+		const { out, calls } = await run('ttasks:update', { id: 'aaa111', status: 'Hold', 'blocked-reason': 'Vendor', 'check-back': '2026-11-13' });
+		expect(only(out)).toMatchObject({ status: 'Hold', check_back: '2026-11-13' });
+		expect(calls).toHaveLength(1);
+
+		const moved = await run('ttasks:update', { id: 'abc010', 'check-back': '2026-12-01' },
+			fakeStore([held, task({ id: 'abc011', name: 'After', depends_on: [held.path] })]));
+		expect(json(moved.out)).not.toHaveProperty('impact');
+	});
+
+	it('is refused on work that isn\'t parked, and clears when the work is picked up', async () => {
+		const bad = await run('ttasks:update', { id: 'aaa111', 'check-back': '2026-11-13' });
+		expect(json(bad.out)).toMatchObject({ code: 'bad-argument', error: expect.stringContaining('check-back= goes with status=Blocked or status=Hold') });
+		expect(bad.calls).toEqual([]);
+
+		const resumed = await run('ttasks:update', { id: 'abc010', status: 'Active', 'dry-run': 'true' }, fakeStore([held]));
+		expect(only(resumed.out)).not.toHaveProperty('check_back');
+	});
+
+	it('warns about a date in the past, and clears with none', async () => {
+		const past = await run('ttasks:update', { id: 'abc010', 'check-back': '2026-11-01' }, fakeStore([held]));
+		expect(json(past.out).warnings[0].message).toContain('check-back 2026-11-01 is in the past');
+		const cleared = await run('ttasks:update', { id: 'abc010', 'check-back': 'none' }, fakeStore([held]));
+		expect(cleared.calls).toEqual([`update ${held.path} {"check_back":null}`]);
 	});
 });
