@@ -575,9 +575,22 @@ under section F):
   Decide how existing hand-written date headings are picked up. This pulls
   forward "Activity log on tasks" (section F); design them as one. Do it with
   the detail pane rework.
-  - **Direction agreed (Taylor, 2026-12-18);** next is the template. Proposed:
-    description on top, then `## Updates`, then one `### YYYY-MM-DD HH:MM`
-    heading per update, newest first, with free text under it.
+  - **Format, from Taylor's live notes (2026-12-18; proposed, replaces the
+    `## Updates` section above):** they already use one `##` heading per update,
+    starting with a date, with no wrapper section. Keep that, so nothing needs
+    converting.
+    - Description = everything before the first dated `##` heading, other `##`
+      sections included.
+    - Written as `## 2026-12-18T14:30-05:00`: local time with UTC offset
+      (Taylor: ISO 8601). An optional title follows the stamp.
+    - Read leniently: date only, `T13:45`, `T16-13`, with or without offset,
+      then a title after a space, `:` or `->`. A mangled stamp keeps its text and
+      takes its place in the file. No offset means local time.
+    - Existing notes run oldest first, so "Add update" appends; the pane shows
+      newest first. Order in the file is never changed.
+    - Status changes get their own `## Status history` section at the end
+      (Taylor), one list line each. Updates go in above it. Only changes made
+      through the plugin or CLI can be logged, not hand-edited properties.
   - **Requirement (Taylor):** a fallback for hand-altered notes. Proposed: the
     note is the source of truth and parsing is lenient; no recognised section
     means the whole body is description; unrecognised text under Updates is
