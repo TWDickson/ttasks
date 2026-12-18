@@ -26,8 +26,8 @@ one-liner here. Open items keep their full rationale; closed ones don't.
 
 | | |
 | --- | --- |
-| Version | `0.2.16` published 2026-12-17 (the schedule plans from today, one shared schedule, cancelled tasks are closed, starting work stamps its start date, bare links in new notes); on-device checks in section B. Rows below name the first version carrying each change. Not on the community list — deliberate |
-| Tests | **2318 passing, 180 files** (`npm run check` = lint → build → test; re-run 2026-12-17) |
+| Version | `0.2.17` published 2026-12-18 (check-back dates on parked work, `ttasks:apply`, dates explained in `ttasks:why`, completed dates that stay true); on-device checks in section B. Rows below name the first version carrying each change. Not on the community list — deliberate |
+| Tests | **2354 passing, 180 files** (`npm run check` = lint → build → test; re-run 2026-12-18) |
 | CI | Green on push/PR/dispatch, Node **22 + 24** matrix; rig smoke covers 13 scenes |
 | Release | `npm version patch && git push --follow-tags` |
 | Deploy | `npm run build` copies into the vault; `npm run dev` does not |
@@ -339,6 +339,10 @@ flowchart LR
 | `[ ]` | **Starting stamps the start date** — tap Start on a task with no start date | Start date is today; pausing and resuming keeps the first date | 0.2.16 |
 | `[ ]` | **Cancelled is closed** — cancel a task that others depend on; Settings → Cancelled status | It leaves the open lists and shows in Logbook; what waited on it is ready | 0.2.16 |
 | `[ ]` | **Catch-up on undated work** — a task with no due date whose plan ran out, pick a date | The date is saved as its start date, and the dialog says so; tasks with a due date get a new due date | 0.2.16 |
+| `[ ]` | **Check-back date** — a Blocked, Hold or Future task, set Check back to today in the detail pane | It shows in Today under "Check back", in Forecast, and as a badge on its row and kanban card; nothing behind it changes date; picking the task up clears it | 0.2.17 |
+| `[ ]` | **Check-back reminder** — same task, with "Due today" reminders on | One reminder that day | 0.2.17 |
+| `[ ]` | **Reopening clears the completed date** — complete a task, then set it back to Active | No completed date left on the note | 0.2.17 |
+| `[ ]` | **`ttasks:apply` from disk** — on the work machine, `file=` with a full Windows path, `dry-run` first | The file is read and every edit previewed; without `dry-run`, a task the file creates is linked by its name | 0.2.17 |
 | `[ ]` | **Start on Next up** — Today, tap Start on a Next up row (also the last one, beside the `+` button) | The task moves to In progress with a "Started" notice and today's start date; nothing else starts; the button is easy to hit and doesn't crowd the row | 0.2.15 |
 | `[ ]` | **"Hold upstream" goes to the cause** — Dependencies view, tap the badge, then tap the card's title | Badge: the graph moves to the task holding it up, which pulses, and a bar names both with Back (and Next for several causes). Title: opens the card as before | 0.2.15 |
 | `[ ]` | **Go to project / Recenter** — the pill at the top left, the crosshair in the zoom control | The menu lists every lane and scrolls to the one picked, hiding nothing; Recenter returns to the top left at fit width. On a phone the zoom percentage is hidden | 0.2.15 |
@@ -1020,7 +1024,7 @@ that N3's façade will later wrap.
     there is nothing more to chase (work agent, 2026-12-17).
 
 - `[x]` **Scheduling, second release** — *(from the work agent's handoff and its
-  0.2.16 report, 2026-12-17; on `main`, unreleased)* check-back dates,
+  0.2.16 report, 2026-12-17; released in 0.2.17)* check-back dates,
   `ttasks:apply`, dates explained in `ttasks:why`, `completed-date=`, the
   unticked-checklist warning, and completed dates that can't outlive the
   completion. Reasons in HISTORY. Unobserved in Obsidian: Today's "Check back"
