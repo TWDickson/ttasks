@@ -146,9 +146,17 @@ describe('ttasks:why', () => {
 			});
 			expect(out.reasons).toEqual([
 				'It waits on 2 unfinished tasks.',
-				'The schedule starts it on 2026-11-11, after Pick (a20001) finishes 2026-11-10.',
-				'That rests on Quotes (a10001, In Progress).',
+				'Its start rests on Quotes (a10001, In Progress).',
 			]);
+		});
+
+		it('states the start once, and says what a tentative date assumes', () => {
+			const held = { ...pick, status: 'Hold', blocked_reason: 'Budget' };
+			const out = run('ttasks:why', { id: 'a40001', format: 'text' }, [quotes, held, permit, build]);
+			expect(out.match(/2026-11-11/g)).toHaveLength(1);
+			expect(out).toContain('Starts 2026-11-11 (tentative): Pick (a20001) finishes 2026-11-10');
+			expect(out).toContain('Tentative: these dates assume the parked work is picked up today.');
+			expect(run('ttasks:why', { id: 'a40001', format: 'text' }, all)).not.toContain('Tentative:');
 		});
 
 		it('tells a set date from a projected one, and answers for several tasks', () => {

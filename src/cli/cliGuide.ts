@@ -337,14 +337,9 @@ export function explainTask(ctx: CliContext, task: Task) {
 	if (!isClosed(task) && task.status !== ctx.statusPolicy.start) {
 		const notBefore = task.start_date && task.start_date > ctx.today ? task.start_date : null;
 		if (notBefore) reasons.push(`Its start date is ${notBefore}.`);
-		const startsOn = view.scheduled_start;
-		if (waitingOn.length && startsOn && startsOn > (notBefore ?? ctx.today)) {
-			const from = dates?.start_set_by ? `after ${dates.start.because}` : 'when the work before it is done';
-			reasons.push(`The schedule starts it on ${startsOn}, ${from}${view.tentative ? ' (tentative: if the parked work were picked up today)' : ''}.`);
-			// Only worth saying when it is further back than the dependency just named.
-			const chase = (dates?.chase ?? []).filter((root) => !dates?.start_set_by?.some((direct) => direct.ref === root.ref));
-			if (chase.length) reasons.push(`That rests on ${chase.map((root) => `${root.name} (${root.ref}, ${root.status})`).join(' and ')}.`);
-		}
+		// The date itself and what sets it are `dates.start`; a reason adds only what is further back than that.
+		const chase = (dates?.chase ?? []).filter((root) => !dates?.start_set_by?.some((direct) => direct.ref === root.ref));
+		if (chase.length) reasons.push(`Its start rests on ${chase.map((root) => `${root.name} (${root.ref}, ${root.status})`).join(' and ')}.`);
 	}
 
 	const unblocks = ctx.tasks
@@ -381,6 +376,7 @@ function whyLines(answer: ReturnType<typeof explainTask>): string[] {
 		`${task.ref}  ${task.name}: ${answer.ready ? 'ready' : 'not ready'}`,
 		...answer.reasons.map((reason) => `  ${reason}`),
 		...(dates ? [dated('Starts', dates.start), dated('Finishes', dates.finish)] : []),
+		...(dates && answer.tentative ? ['  Tentative: these dates assume the parked work is picked up today.'] : []),
 		...(answer.waiting_on ? ['Waiting on:', ...treeLines(answer.waiting_on, '  ')] : []),
 		...(answer.unblocks ? [`Finishing it unblocks: ${answer.unblocks.join(', ')}`] : []),
 	];

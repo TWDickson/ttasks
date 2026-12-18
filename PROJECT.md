@@ -1031,6 +1031,10 @@ that N3's façade will later wrap.
   section, the detail field, the kanban badge, the reminder, and `apply`
   reading a file from disk.
 
+- `[x]` **`ttasks:why` states the start once** — *(work agent, 2026-12-18; on
+  `main`, unreleased)* the date and its cause are in the Starts line and
+  `dates.start`; `reasons` keeps only the work further back that it rests on.
+
 - `[ ]` **CLI, next** — *(work agent, 2026-12-17)* `ttasks:report`, and format
   repairs in `ttasks:lint fix`. `ttasks:changes` waits for the activity-log
   design (Structured task updates).
