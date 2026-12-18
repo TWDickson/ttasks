@@ -11,7 +11,9 @@ import { parseWikiLink } from '../utils/wikiLink';
 import { toFrontmatterScalar, toFrontmatterString } from '../utils/frontmatterValue';
 import { readStoredFields } from '../schema/taskCodec';
 import type { ArchivedTask } from './archivedTask';
-import { ARCHIVE_HISTORY_MAX_ENTRIES } from '../constants';
+import { HISTORY_MAX_ENTRIES } from '../constants';
+import { minuteStamp } from '../utils/taskUpdates';
+import { appendHistory, archiveHistoryLine } from './historyLines';
 
 export class ArchiveService {
 	constructor(private plugin: TTasksPlugin) {}
@@ -211,19 +213,9 @@ export class ArchiveService {
 		const file = this.app.vault.getAbstractFileByPath(normalizePath(filePath));
 		if (!(file instanceof TFile)) return;
 
-		const entry = {
-			action,
-			date: new Date().toISOString(),
-			reason,
-		};
-
+		const line = archiveHistoryLine(minuteStamp(), action, reason);
 		await this.app.fileManager.processFrontMatter(file, (fm) => {
-			const history: unknown[] = Array.isArray(fm[EXTRA_FM_KEYS.archiveHistory]) ? fm[EXTRA_FM_KEYS.archiveHistory] : [];
-			history.push(entry);
-			// Cap entries to prevent frontmatter bloat.
-			fm[EXTRA_FM_KEYS.archiveHistory] = history.length > ARCHIVE_HISTORY_MAX_ENTRIES
-				? history.slice(-ARCHIVE_HISTORY_MAX_ENTRIES)
-				: history;
+			fm[EXTRA_FM_KEYS.archiveHistory] = appendHistory(fm[EXTRA_FM_KEYS.archiveHistory], line, HISTORY_MAX_ENTRIES);
 		});
 	}
 

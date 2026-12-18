@@ -194,7 +194,7 @@ Properties panel and pick **Property type**.
 | Type | Properties |
 | --- | --- |
 | **Text** | `ttask_type`, `ttask_name`, `ttask_area`, `ttask_status`, `ttask_priority`, `ttask_parent_task`, `ttask_blocked_reason`, `ttask_assigned_to`, `ttask_source`, `ttask_due_time`, `ttask_reminder_override`, `ttask_repeat_of`, `ttask_repeat_unit`, `ttask_repeat_monthday`¹, `ttask_repeat_nth_target`, `ttask_repeat_basis`, `ttask_repeat_roll` |
-| **List** | `ttask_labels`, `ttask_depends_on`, `ttask_holiday_dates`, `ttask_repeat_weekdays` |
+| **List** | `ttask_labels`, `ttask_depends_on`, `ttask_holiday_dates`, `ttask_repeat_weekdays`, `ttask_status_history`, `ttask_archive_history` |
 | **Date** | `ttask_created`, `ttask_status_changed`, `ttask_start_date`, `ttask_due_date`, `ttask_check_back`, `ttask_completed`, `ttask_repeat_until` |
 | **Number** | `ttask_estimated_days`, `ttask_pomodoro_count`, `ttask_focused_minutes`, `ttask_repeat_every`, `ttask_repeat_month`, `ttask_repeat_nth`, `ttask_repeat_count` |
 | **Checkbox** | `ttask_workweek_only` |
@@ -204,8 +204,9 @@ Properties panel and pick **Property type**.
 - **Use Date, not Date & time**, for the date properties. TTasks keeps only the
   calendar day either way, but a Date & time picker invites a time that is then
   thrown away. A due time goes in `ttask_due_time` (`HH:MM`).
-- Leave `ttask_archive_history` alone: it's a list of entries the plugin writes,
-  and no property type displays it well.
+- The two histories are lists of text the plugin adds to, one line per change,
+  keeping the latest 50. Archive entries from before 0.2.18 become text the next
+  time that note is archived or restored.
 - To set them all at once, close Obsidian everywhere (it rewrites the file while
   it runs) and run `node Scripts/set-property-types.mjs "<vault>"` to see the
   changes, then add `--apply` to write them. It keeps a `types.json.bak`.

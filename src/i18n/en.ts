@@ -83,6 +83,14 @@ export const en = {
 		projectedNote: 'worked out from today, dependencies and estimate',
 		projectedTentative: 'tentative: if the parked work were picked up today',
 		atRiskNote: 'earliest finish {date}, after the due date',
+		/** Dated updates, kept in the note under "## Updates" (that heading isn't translated). */
+		updates: 'Updates',
+		updatePlaceholder: 'What happened?',
+		addUpdate: 'Add update',
+		showAllUpdates: 'Show all {count}',
+		showFewerUpdates: 'Show fewer',
+		updateFailed: 'TTasks: could not add the update. Check vault permissions or disk space.',
+		statusHistory: 'Status history ({count})',
 	},
 	/** Guided catch-up (design decided 2026-12-09). Decisions are staged until Apply. */
 	bringToFront: {

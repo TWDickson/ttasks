@@ -272,6 +272,28 @@ describe('TaskWriter.update status_changed transitions', () => {
 		expect(frontmatter[fmKey('start_date')]).toBe('2026-05-10');
 	});
 
+	it('logs each status change as a line of text, in the note and the store', async () => {
+		const { writer, file, frontmatter, tasks } = makeWriterForUpdateTest({ status: 'Active' }, { status: 'Active' });
+		await writer.update(file.path, { status: 'In Progress' });
+		await writer.update(file.path, { status: 'In Progress', priority: 'High' });
+		await writer.update(file.path, { status: 'Done' });
+		const history = frontmatter[fmKey('status_history')] as string[];
+		expect(history).toHaveLength(2);
+		expect(history[0]).toMatch(/^2026-05-2\dT\d{2}:\d{2}[+-]\d{2}:\d{2} Active → In Progress$/);
+		expect(history[1]).toContain('In Progress → Done');
+		expect(get(tasks)[0].status_history).toEqual(history);
+	});
+
+	it('adds an update to the note as it is on disk', async () => {
+		const { writer, file } = makeWriterForUpdateTest({ status: 'Active' });
+		let content = '---\nttask_name: "A"\n---\n\nNewer text than the store has.\n';
+		(writer as any).plugin.app.vault.process = async (_file: TFile, change: (text: string) => string) => { content = change(content); };
+		const body = await writer.addTaskUpdate(file.path, 'Called.');
+		expect(content).toMatch(/^---\nttask_name: "A"\n---\n\nNewer text than the store has\.\n\n## Updates\n\n### 2026-05-2\dT[\d:+-]+\nCalled\.\n$/);
+		expect(content).toContain(body);
+		expect(await writer.addTaskUpdate(file.path, '  ')).toBeNull();
+	});
+
 	it('leaves no completed date beside an open status, however it got there', async () => {
 		const stale = makeWriterForUpdateTest({ status: 'Active', completed: '2026-05-01' });
 		await stale.writer.update(stale.file.path, { status: 'In Progress' });

@@ -22,6 +22,7 @@ import { buildTaskRefIndex, resolveTaskRef } from '../src/utils/taskRef';
 import { buildTaskSchedule } from '../src/store/taskSchedule';
 import { statusFlags } from '../src/utils/taskClosed';
 import { localDateString } from '../src/utils/dateUtils';
+import { addTaskUpdate, minuteStamp } from '../src/utils/taskUpdates';
 import type { DerivedStateContext } from '../src/integration/taskDerivedState';
 
 const COMPLETION_STATUS = 'Done';
@@ -107,7 +108,15 @@ export function buildFixtureTasks(): Task[] {
 		due_date: isoDaysFromToday(-2), // overdue
 		estimated_days: 4,
 		status: 'In Progress',
-		notes: 'Overdue on purpose — exercises the red badge + name treatment.',
+		// The detail scene opens this one: an Updates section, older `##` dated headings, and more than fit.
+		notes: [
+			'Overdue on purpose — exercises the red badge + name treatment.',
+			`## Updates\n\n### ${isoDaysFromToday(-1)}T16:20-05:00 Second draft\nSent to Squidward. He sighed, which counts as **approval**.`,
+			`## ${isoDaysFromToday(-5)}T09:10\nSponge-proof paper ordered.`,
+			`## ${isoDaysFromToday(-4)}: samples\n- Wax: too shiny\n- Kelp: just right`,
+			`## ${isoDaysFromToday(-3)}\nWaiting on the printer.`,
+		].join('\n\n'),
+		status_history: [`${isoDaysFromToday(-9)}T08:00-05:00 Active`, `${isoDaysFromToday(-6)}T09:05-05:00 Active → In Progress`],
 	});
 
 	const implement = makeTask({
@@ -395,6 +404,11 @@ export function buildRigPlugin(options: RigPluginOptions = {}): RigPlugin {
 		restore: async (path: string) => patchTask(path, { status: 'Active', completed: null }),
 		update: async (path: string, updates: Partial<Task>) => patchTask(path, updates),
 		updateNotes: async (path: string, notes: string) => { patchTask(path, { notes }); return notes; },
+		addTaskUpdate: async (path: string, text: string) => {
+			const notes = addTaskUpdate(findByPath(path)?.notes ?? '', text, minuteStamp());
+			patchTask(path, { notes });
+			return notes;
+		},
 		delete: async (path: string) => tasks.update((all) => all.filter((t) => stripMd(t.path) !== stripMd(path))),
 		updateParentTask: async (path: string, parent: string | null) => patchTask(path, { parent_task: parent }),
 		completeAndRecur: async () => null,

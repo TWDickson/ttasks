@@ -181,6 +181,18 @@ export function isIsoDateString(value: unknown): value is string {
 	return typeof value === 'string' && ISO_DATE_PATTERN.test(value);
 }
 
+/** A day that exists: `isIsoDateString` checks the shape only, so it lets `2026-02-30` through. */
+export function isCalendarDate(value: string): boolean {
+	if (!isIsoDateString(value)) return false;
+	const at = new Date(`${value}T00:00:00Z`);
+	return !Number.isNaN(at.getTime()) && at.toISOString().slice(0, 10) === value;
+}
+
+/** Text that starts like a date, mistyped or not (`2026-11-300l`): for recognising, never for reading one. */
+export function startsLikeDate(text: string): boolean {
+	return /^\d{4}-\d\d-\d/.test(text);
+}
+
 /** Shared month abbreviations for human-readable date labels. */
 export const MONTH_ABBR = ['Jan', 'Feb', 'Mar', 'Apr', 'May', 'Jun', 'Jul', 'Aug', 'Sep', 'Oct', 'Nov', 'Dec'] as const;
 

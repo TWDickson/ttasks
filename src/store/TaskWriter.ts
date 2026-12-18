@@ -9,10 +9,14 @@ import { repeatCalendarFromHolidays } from '../repeat/types';
 import { splitHolidayCalendar } from '../settings/holidays';
 import { localDateString, toCalendarDate } from '../utils/dateUtils';
 import { statusFlags } from '../utils/taskClosed';
+import { t } from '../i18n';
 import { computeStatusChanged, computeCompletedOnStatusChange, computeStartOnStatusChange } from './statusChanged';
 import { decideCompletion, nextStartFor } from './completeTask';
 import { buildDuplicateInput } from './taskDuplicate';
-import { resetChecklistCompletionInNotes } from './recurrenceNotes';
+import { notesForNextInstance } from './recurrenceNotes';
+import { appendHistory, statusHistoryLine } from './historyLines';
+import { addTaskUpdate, minuteStamp } from '../utils/taskUpdates';
+import { HISTORY_MAX_ENTRIES } from '../constants';
 import { deleteFileSafely, buildDeleteDeps } from '../integration/safeDelete';
 import { buildAliasedLink } from '../integration/relationshipLink';
 import { stripMdExt } from '../utils/pathUtils';
@@ -153,6 +157,7 @@ export class TaskWriter {
 		// Captured inside processFrontMatter so the optimistic store patch below
 		// can reproduce exactly what was persisted without re-reading the file.
 		let derivedStatusChanged: string | undefined;
+		let derivedHistory: string[] | undefined;
 		let derivedCompleted: string | null | undefined;
 		let derivedStart: string | undefined;
 		let clearsCheckBack = false;
@@ -174,6 +179,12 @@ export class TaskWriter {
 				if (changed !== undefined) {
 					writeStoredField(fm, 'status_changed', changed);
 					derivedStatusChanged = changed;
+					derivedHistory = appendHistory(
+						fm[fmKey('status_history')],
+						statusHistoryLine(minuteStamp(), previousStatus, String(updates.status)),
+						HISTORY_MAX_ENTRIES,
+					);
+					writeStoredField(fm, 'status_history', derivedHistory);
 				}
 
 				// Work that starts gets a start date, however it was started.
@@ -221,7 +232,7 @@ export class TaskWriter {
 		// 'changed' event (which can be delayed, debounced, or skipped when
 		// processFrontMatter produces no textual change). The event-driven
 		// rescan later reconciles from the file as the source of truth.
-		this.applyOptimisticUpdate(normalizedPath, updates, writtenFields, derivedStatusChanged, derivedCompleted, derivedStart, clearsCheckBack);
+		this.applyOptimisticUpdate(normalizedPath, updates, writtenFields, derivedStatusChanged, derivedCompleted, derivedStart, clearsCheckBack, derivedHistory);
 
 		if (currentTask && typeof updates.status === 'string') {
 			const completionStatus = this.plugin.statusPolicy.completion;
@@ -257,6 +268,7 @@ export class TaskWriter {
 		derivedCompleted: string | null | undefined,
 		derivedStart: string | undefined,
 		clearsCheckBack: boolean,
+		derivedHistory: string[] | undefined,
 	): void {
 		this.tasks.update((tasks) => {
 			const idx = tasks.findIndex((task) => task.path === normalizedPath);
@@ -279,6 +291,7 @@ export class TaskWriter {
 
 			if (derivedStart !== undefined) next.start_date = derivedStart;
 			if (clearsCheckBack) next.check_back = null;
+			if (derivedHistory !== undefined) next.status_history = derivedHistory;
 
 			Object.assign(next, statusFlags(next.status, this.plugin.statusPolicy));
 			next.is_inbox = next.area === null;
@@ -311,6 +324,32 @@ export class TaskWriter {
 
 		await this.checklistSync.syncChildrenFromParent(path, notes);
 		return notes;
+	}
+
+	/**
+	 * Add a dated update to the note as it is on disk, so text that another device
+	 * or an open editor wrote since isn't lost. Returns the new body, or null when
+	 * nothing was written.
+	 */
+	async addTaskUpdate(path: string, text: string): Promise<string | null> {
+		if (!this.writesAllowed()) return null;
+		const file = this.app.vault.getAbstractFileByPath(normalizePath(path));
+		if (!(file instanceof TFile) || !text.trim()) return null;
+		let body = '';
+		try {
+			await this.app.vault.process(file, (content) => {
+				const fmEnd = content.indexOf('\n---', 3);
+				const split = fmEnd >= 0 ? fmEnd + 4 : 0;
+				body = addTaskUpdate(content.slice(split).trim(), text, minuteStamp());
+				return `${content.slice(0, split)}${split ? '\n\n' : ''}${body}\n`;
+			});
+		} catch (error) {
+			this.plugin.logError(`addTaskUpdate failed for ${path}: ${String(error)}`);
+			new Notice(t('detail.updateFailed'));
+			return null;
+		}
+		await this.checklistSync.syncChildrenFromParent(path, body);
+		return body;
 	}
 
 	async delete(path: string, options?: { prompt?: boolean }): Promise<void> {
@@ -443,7 +482,7 @@ export class TaskWriter {
 			estimated_days:  task.estimated_days,
 			created:         today,
 			completed:       null,
-			notes:           resetChecklistCompletionInNotes(task.notes ?? ''),
+			notes:           notesForNextInstance(task.notes ?? ''),
 			// The rule is inherited as-is (its pinned day included, so a clamped Feb 28
 			// doesn't become the new pin — RP-1), with `count` already decremented.
 			repeat:          decision.nextRule,

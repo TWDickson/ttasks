@@ -263,7 +263,7 @@ Every write answers in one shape:
 - In a dry run, a task that doesn't exist yet (a new task, a repeat's next
   instance) has the ref `new`; in an `apply`, new tasks are `new1`, `new2`…
 - Each task always carries its `labels`. When the write sets the body
-  (`notes=`, `append-notes=`), the task carries the whole new body under
+  (`notes=`, `append-notes=`, `add-update=`), the task carries the whole new body under
   `notes` too, so a dry run shows exactly what would land.
 - `format=text` prints the same as lines.
 
@@ -278,6 +278,17 @@ Every write answers in one shape:
   alias gets the task's name. Only links that resolve to a task (open or
   archived) change; links to other notes and embeds (`![[…]]`) stay as written.
   The reply lists what changed under `links_made_bare`.
+
+### Dated updates
+
+`ttasks:update id=a1b2c3 add-update="Sent the files to Kevin."` records what
+happened, apart from the description. It is filed newest first under
+`## Updates` as `### 2026-12-18T14:30-05:00`, which the command stamps itself, so
+don't write dated headings by hand. Older `## 2026-12-07` headings are still read
+as updates. `append-notes=` goes above the section. Give only one of `notes=`,
+`append-notes=` and `add-update=` at a time.
+
+Status changes log themselves in the `ttask_status_history` property.
 
 ## The field flags
 
@@ -303,7 +314,7 @@ Every write answers in one shape:
 | `workweek-only=true\|false` | `workweek_only` | Schedule on working days only |
 | `recurrence=` | `recurrence` | `daily`, `weekly`, `biweekly`, `monthly`, `yearly` (or "every 2 weeks" and the like). A custom rule is made in Obsidian's repeat builder. *Clearable*: `none` stops the repeat |
 | `recurrence-type=` | `recurrence_type` | `fixed` (from the due date, default) or `from_completion` |
-| `notes=` | `notes` | The body (see [Note text](#note-text)). `update` also takes `append-notes=` |
+| `notes=` | `notes` | The body (see [Note text](#note-text)). `update` also takes `append-notes=` (added to the description) and `add-update=` (see [Dated updates](#dated-updates)) |
 
 Every write also takes `dry-run` and `format=json|text`.
 

@@ -78,7 +78,7 @@ ttask_type: task | project
 ttask_name: "Human readable name"
 cssclasses: [ttask]
 ttask_area: string
-ttask_status: Active | Future | In Progress | Hold | Blocked | Cancelled | Done
+ttask_status: Planned | Future | In Progress | Hold | Blocked | Cancelled | Done
 ttask_priority: High | Medium | Low      # absent = None
 ttask_labels:
   - feature | bug | research | docs | action | <custom>
@@ -98,10 +98,11 @@ ttask_holiday_dates: ['YYYY-MM-DD']
 ttask_created: 'YYYY-MM-DD'
 ttask_completed: 'YYYY-MM-DD'
 ttask_status_changed: 'YYYY-MM-DD'
+ttask_status_history: ['<ISO minute+offset> From → To']   # text lines, oldest first; TaskWriter only
 ttask_pomodoro_count: number
 ttask_focused_minutes: number
 ttask_reminder_override: urgent | mute
-ttask_archive_history: [...]
+ttask_archive_history: ['<ISO minute+offset> archived (reason)']
 ttask_repeat_of: '[[path/without/ext|Name]]'   # spawned instances only
 ttask_repeat_every: number          # presence = repeats; see src/repeat/normalize.ts
 ttask_repeat_unit: day | week | month | year
@@ -117,7 +118,9 @@ value. Write through `writeStoredField()` (`src/schema/taskCodec.ts`), never
 `fm[key] = null`. The YAML above is the full set of possible keys, not what a
 note carries.
 
-Body = free-form markdown notes only. The plugin renders all structured UI on top.
+Body = free-form markdown notes, plus an optional `## Updates` section: dated
+`### <stamp>` entries, newest first (`src/utils/taskUpdates.ts`). Parsing is
+lenient; adding one only ever inserts lines. The plugin renders all structured UI on top.
 
 **Relationship fields**
 

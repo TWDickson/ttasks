@@ -46,6 +46,8 @@ export interface Task {
 	completed: string | null;
 	// Set whenever status changes; used by stale-in-progress reminder (more reliable than start_date proxy)
 	status_changed: string | null;
+	// One text line per status change, oldest first (`store/historyLines.ts`). Written by `TaskWriter` only.
+	status_history?: string[];
 
 	// Pomodoro time tracking, accumulated across focus sessions. Optional/absent
 	// until the first session is logged; the reader defaults missing values to null.
@@ -79,4 +81,4 @@ export interface Task {
 	is_inbox: boolean;  // true when area is null (task hasn't been classified into a line of work)
 }
 
-export type TaskCreateInput = Omit<Task, 'id' | 'slug' | 'path' | 'blocks' | 'is_complete' | 'is_cancelled' | 'is_inbox' | 'status_changed'>;
+export type TaskCreateInput = Omit<Task, 'id' | 'slug' | 'path' | 'blocks' | 'is_complete' | 'is_cancelled' | 'is_inbox' | 'status_changed' | 'status_history'>;

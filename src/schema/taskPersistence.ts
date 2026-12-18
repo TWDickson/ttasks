@@ -151,6 +151,8 @@ export const TASK_PERSISTENCE: PersistenceTable = {
 	completed: editable('ttask_completed', 'date', 'blank'),
 	// Stamped on creation and on every real status transition inside `update`.
 	status_changed: core(createOnly('ttask_status_changed', 'date', 'created')),
+	// Grown by `TaskWriter.update` with each status change; a new note has none.
+	status_history: { fmKey: 'ttask_status_history', kind: 'strings', updatable: false, onCreate: false },
 
 	pomodoro_count: lazy('ttask_pomodoro_count', 'number'),
 	focused_minutes: lazy('ttask_focused_minutes', 'number'),

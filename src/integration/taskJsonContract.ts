@@ -92,6 +92,7 @@ export const TASK_JSON_CONTRACT = {
 	is_cancelled: none,
 	is_inbox: none,
 	repeat_warning: none,
+	status_history: none,
 	repeat_of: none,
 } as const satisfies Record<keyof Task, JsonFieldContract>;
 

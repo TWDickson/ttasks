@@ -751,3 +751,18 @@ describe('ttasks:apply', () => {
 		], {}, { failOn: 'aaa111' })).rejects.toThrow('disk full. Already written: eee555');
 	});
 });
+
+describe('add-update=', () => {
+	const noted = task({ id: 'nnn003', name: 'Fence', notes: 'Fix it.\n\n## Updates\n\n### 2026-11-01\nOld' });
+
+	it('files a stamped update on top of the section', async () => {
+		const reply = json((await run('ttasks:update', { id: 'nnn003', 'add-update': 'Called.\\nNo answer.', 'dry-run': 'true' }, fakeStore([noted]))).out);
+		expect(reply.tasks[0].notes).toMatch(/^Fix it\.\n\n## Updates\n\n### 2026-11-0\dT\d{2}:\d{2}[+-]\d{2}:\d{2}\nCalled\.\nNo answer\.\n\n### 2026-11-01\nOld$/);
+	});
+
+	it('keeps append-notes= in the description, and takes one of the three at a time', async () => {
+		const reply = json((await run('ttasks:update', { id: 'nnn003', 'append-notes': 'By June.', 'dry-run': 'true' }, fakeStore([noted]))).out);
+		expect(reply.tasks[0].notes).toContain('Fix it.\n\nBy June.\n\n## Updates');
+		expect(json((await run('ttasks:update', { id: 'nnn003', notes: 'x', 'add-update': 'y' }, fakeStore([noted]))).out)).toMatchObject({ code: 'bad-argument' });
+	});
+});

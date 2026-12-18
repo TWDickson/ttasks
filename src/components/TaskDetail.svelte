@@ -33,6 +33,7 @@
 	import NumberField from './fields/NumberField.svelte';
 	import TaskDetailRelationships from './TaskDetailRelationships.svelte';
 	import TaskDetailNotes from './TaskDetailNotes.svelte';
+	import TaskStatusHistory from './TaskStatusHistory.svelte';
 	import TaskDetailActions from './TaskDetailActions.svelte';
 	import { icon } from '../utils/icon';
 
@@ -861,7 +862,11 @@
 			{task}
 			renderMarkdown={(markdown, el, sourcePath, component) => host.renderMarkdown(markdown, el, sourcePath, component)}
 			onSaveNotes={(path, notes) => store.updateNotes(path, notes)}
+			onAddUpdate={(path, text) => store.addTaskUpdate(path, text)}
+			today={$today}
 		/>
+
+		<TaskStatusHistory history={task.status_history ?? []} today={$today} />
 
 		<TaskDetailActions
 			{task}

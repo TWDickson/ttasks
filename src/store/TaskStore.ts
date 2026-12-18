@@ -246,6 +246,10 @@ export class TaskStore {
 		return this.writer.updateNotes(path, notes);
 	}
 
+	async addTaskUpdate(path: string, text: string): Promise<string | null> {
+		return this.writer.addTaskUpdate(path, text);
+	}
+
 	async delete(path: string, options?: { prompt?: boolean }): Promise<void> {
 		return this.writer.delete(path, options);
 	}

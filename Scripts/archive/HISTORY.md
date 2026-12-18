@@ -12,6 +12,26 @@ Full detail for anything summarized here is recoverable from git.
 
 ---
 
+## 2026-12-18 — Dated updates and status history
+
+- **A section, not loose dated headings.** Taylor's notes already used
+  `## <date>` headings, and fitting the format to that habit was the first
+  proposal. Taylor asked what is right for Markdown and Obsidian instead: a log
+  nests under its own heading, folds and links as one, has a clear end, and can't
+  be confused with a description heading that happens to start with a date.
+- **Lenient reading, insert-only writing.** The note is the source of truth.
+  Unreadable stamps keep their text and their place; adding never moves or
+  rewrites a line. It edits the file on disk, not the store's copy.
+- **Local time with its offset.** JavaScript knows the offset, so Obsidian's lack
+  of a timezone type doesn't matter. The pane names it only when it differs from
+  the device's.
+- **Status history is frontmatter, as text lines.** It is written in the same step
+  as the status, where a body edit could clash with typing. Objects were the
+  problem before: the Properties panel shows them as a blob. `archive_history`
+  moved to text for the same reason, converting as each note is next written.
+- **A repeat's next instance starts without the old updates.** They describe the
+  finished one.
+
 ## 2026-12-18 — Active becomes Planned
 
 - **Why.** "Active" meant *not* started, and "To do" in a long list reads like a

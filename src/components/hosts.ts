@@ -128,7 +128,7 @@ export interface DetailHost {
 	readonly statusPolicy: StatusPolicy;
 	readonly taskStore: Pick<TaskStore,
 		| 'getByPath' | 'update' | 'setStatus' | 'completeAndRecur' | 'delete'
-		| 'updateParentTask' | 'addDependency' | 'removeDependency' | 'updateNotes' | 'openFile'>;
+		| 'updateParentTask' | 'addDependency' | 'removeDependency' | 'updateNotes' | 'addTaskUpdate' | 'openFile'>;
 	readonly archiveService: Pick<ArchiveService, 'archiveTask'>;
 	/** The whole store's schedule. */
 	taskSchedule(tasks?: Task[]): Map<string, ResolvedTaskDate>;

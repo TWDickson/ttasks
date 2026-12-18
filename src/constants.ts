@@ -68,5 +68,5 @@ export const REMINDER_SNOOZE_HOURS = 4;
 export const REMINDER_LEAD_DAYS = 7;
 export const REMINDER_STALE_DAYS = 14;
 
-export const ARCHIVE_HISTORY_MAX_ENTRIES = 50;
+export const HISTORY_MAX_ENTRIES = 50;
 export const DEFAULT_ARCHIVE_DAYS_AFTER_COMPLETE = 45;

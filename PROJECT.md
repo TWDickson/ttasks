@@ -22,12 +22,12 @@ one-liner here. Open items keep their full rationale; closed ones don't.
 
 ---
 
-## Current state (2026-12-17)
+## Current state (2026-12-18)
 
 | | |
 | --- | --- |
-| Version | `0.2.17` published 2026-12-18 (check-back dates on parked work, `ttasks:apply`, dates explained in `ttasks:why`, completed dates that stay true); on-device checks in section B. Rows below name the first version carrying each change. Not on the community list — deliberate |
-| Tests | **2354 passing, 180 files** (`npm run check` = lint → build → test; re-run 2026-12-18) |
+| Version | `0.2.18` published 2026-12-18 (dated updates, status history, Planned as the default status, renames that reach all of settings); on-device checks in section B. Rows below name the first version carrying each change. Not on the community list — deliberate |
+| Tests | **2402 passing, 183 files** (`npm run check` = lint → build → test; re-run 2026-12-18) |
 | CI | Green on push/PR/dispatch, Node **22 + 24** matrix; rig smoke covers 13 scenes |
 | Release | `npm version patch && git push --follow-tags` |
 | Deploy | `npm run build` copies into the vault; `npm run dev` does not |
@@ -343,6 +343,10 @@ flowchart LR
 | `[ ]` | **Check-back reminder** — same task, with "Due today" reminders on | One reminder that day | 0.2.17 |
 | `[ ]` | **Reopening clears the completed date** — complete a task, then set it back to Active | No completed date left on the note | 0.2.17 |
 | `[ ]` | **`ttasks:apply` from disk** — on the work machine, `file=` with a full Windows path, `dry-run` first | The file is read and every edit previewed; without `dry-run`, a task the file creates is linked by its name | 0.2.17 |
+| `[ ]` | **Rename Active to Planned** — Settings → Statuses, rename, Save changes | Every note, saved view and quick action follows; afterwards set `Planner/_Templates/task.md` by hand | 0.2.18 |
+| `[ ]` | **Add update** — detail pane, type in "What happened?", Add update; on a note that already has `## <date>` headings too | It shows on top with the right time; the note gains `## Updates` and nothing else in it moves; with the note open in an editor, nothing typed there is lost | 0.2.18 |
+| `[ ]` | **Status history** — change a status twice, then open the Properties panel | Two lines in `ttask_status_history`, shown as an editable List; the detail pane lists them under "Status history" | 0.2.18 |
+| `[ ]` | **Archive history as text** — archive and restore a task that was archived before | Its old entries are text lines too, not `{…}` blobs | 0.2.18 |
 | `[ ]` | **Start on Next up** — Today, tap Start on a Next up row (also the last one, beside the `+` button) | The task moves to In progress with a "Started" notice and today's start date; nothing else starts; the button is easy to hit and doesn't crowd the row | 0.2.15 |
 | `[ ]` | **"Hold upstream" goes to the cause** — Dependencies view, tap the badge, then tap the card's title | Badge: the graph moves to the task holding it up, which pulses, and a bar names both with Back (and Next for several causes). Title: opens the card as before | 0.2.15 |
 | `[ ]` | **Go to project / Recenter** — the pill at the top left, the crosshair in the zoom control | The menu lists every lane and scrolls to the one picked, hiding nothing; Recenter returns to the top left at fit width. On a phone the zoom percentage is hidden | 0.2.15 |
@@ -565,39 +569,14 @@ under section F):
 7. **Investigations:** native markdown editor (fix the clipping alone sooner if
    it keeps biting), portable engine + server.
 
-- `[ ]` **Structured task updates, separate from the description** ⚖ —
-  *(feedback 2026-12-08)* Taylor hand-writes dated updates (date headings,
-  newest first) into the detail-pane notes, and wants structure for that while
-  the original details stay open to edit. No settled solution yet. Suggested:
-  one note body with a description on top and an `## Updates` section below; an
-  "Add update" box that stamps date and time and inserts newest first; the pane
-  shows the two separately. Stays plain markdown, readable without the plugin.
-  Decide how existing hand-written date headings are picked up. This pulls
-  forward "Activity log on tasks" (section F); design them as one. Do it with
-  the detail pane rework.
-  - **Format, from Taylor's live notes (2026-12-18; proposed, replaces the
-    `## Updates` section above):** they already use one `##` heading per update,
-    starting with a date, with no wrapper section. Keep that, so nothing needs
-    converting.
-    - Description = everything before the first dated `##` heading, other `##`
-      sections included.
-    - Written as `## 2026-12-18T14:30-05:00`: local time with UTC offset
-      (Taylor: ISO 8601). An optional title follows the stamp.
-    - Read leniently: date only, `T13:45`, `T16-13`, with or without offset,
-      then a title after a space, `:` or `->`. A mangled stamp keeps its text and
-      takes its place in the file. No offset means local time.
-    - Existing notes run oldest first, so "Add update" appends; the pane shows
-      newest first. Order in the file is never changed.
-    - Status changes get their own `## Status history` section at the end
-      (Taylor), one list line each. Updates go in above it. Only changes made
-      through the plugin or CLI can be logged, not hand-edited properties.
-  - **Requirement (Taylor):** a fallback for hand-altered notes. Proposed: the
-    note is the source of truth and parsing is lenient; no recognised section
-    means the whole body is description; unrecognised text under Updates is
-    shown as written; "Add update" only inserts and never reorders, reformats
-    or deletes (creating the section if missing); raw editing of the whole body
-    stays available. Test against mangled notes: renamed or duplicated heading,
-    bad dates, headings inside code blocks, text after the section.
+- `[x]` **Structured task updates, separate from the description** —
+  *(feedback 2026-12-08; built 2026-12-18, 0.2.18)* `## Updates` with
+  `### <ISO minute+offset>` entries, newest first, an "Add update" box in the
+  detail pane and `add-update=` in the CLI. Older `## <date>` headings are read as
+  updates and left alone. Status changes log to `ttask_status_history`, and the
+  archive history is now text lines too. Reasons in HISTORY.
+  - `[ ]` **Tidy older updates** — an action that moves `## <date>` headings into
+    the section, previewing the change first.
 - `[x]` **New Task modal: dock Cancel / Create at the bottom** — *(done 2026-12-08)* sticky at every width (was mobile-only); mobile Quick Create keeps its static row. Keyboard-open case unobserved. — *(feedback
   2026-12-08)* the footer scrolls with the form; it should stay visible while
   the fields scroll above it. Disabling Create until there's a title already
@@ -727,7 +706,7 @@ under section F):
     "Active" is the confusing one, since it means *not* started. Starting point
     for the session: rename Active to something like "To do", and let Inbox
     mean "not sorted yet", independent of status.
-  - **Active is now Planned** *(Taylor, 2026-12-18; on `main`, unreleased)*:
+  - **Active is now Planned** *(Taylor, 2026-12-18; 0.2.18)*:
     calmer than "To do". Planned = I intend to do this; Future = someday,
     nothing expected. The default for new vaults; Taylor renames their own in
     Settings (after 0.2.18, see HISTORY). Still open: Inbox as "not sorted yet".
@@ -1042,16 +1021,16 @@ that N3's façade will later wrap.
   section, the detail field, the kanban badge, the reminder, and `apply`
   reading a file from disk.
 
-- `[x]` **`ttasks:why` states the start once** — *(work agent, 2026-12-18; on
-  `main`, unreleased)* the date and its cause are in the Starts line and
+- `[x]` **`ttasks:why` states the start once** — *(work agent, 2026-12-18,
+  0.2.18)* the date and its cause are in the Starts line and
   `dates.start`; `reasons` keeps only the work further back that it rests on.
 
 - `[ ]` **CLI, next** — *(work agent, 2026-12-17)* `ttasks:report`, and format
-  repairs in `ttasks:lint fix`. `ttasks:changes` waits for the activity-log
-  design (Structured task updates).
+  repairs in `ttasks:lint fix`. `ttasks:changes` can now read
+  `ttask_status_history` and the dated updates.
 
 - `[x]` **"none" sticks for the Future and Hold status settings** — *(2026-12-18;
-  on `main`, unreleased)* a chosen blank is kept instead of falling back to the
+  0.2.18)* a chosen blank is kept instead of falling back to the
   default name.
 
 - `[x]` **CLI-8 two write bugs from the field** — *(2026-11-06, 0.2.9 — released

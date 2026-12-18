@@ -38,7 +38,7 @@ const ACTION_NAMES = Object.keys(ACTIONS) as Action[];
 const CALL_FLAGS = new Set(['dry-run', 'format']);
 /** Flags that name tasks, where `new1` can stand for one the file creates. */
 const REF_FLAGS = ['id', 'parent', 'depends-on', 'add-depends-on', 'remove-depends-on'];
-const TEXT_FLAGS = new Set(['notes', 'append-notes']);
+const TEXT_FLAGS = new Set(['notes', 'append-notes', 'add-update']);
 
 interface Edit {
 	action: Action;

@@ -323,6 +323,7 @@ const TASK_FIELD_UI = {
 	// File identity and derived state.
 	id: null,
 	slug: null,
+	status_history: null, // read-only list in the detail pane (TaskStatusHistory)
 	path: null,
 	is_complete: null,
 	is_cancelled: null,

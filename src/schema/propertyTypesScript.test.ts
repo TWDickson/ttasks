@@ -1,13 +1,14 @@
 import { describe, expect, it } from 'vitest';
-import { TASK_PERSISTENCE } from './taskPersistence';
+import { EXTRA_FM_KEYS, TASK_PERSISTENCE } from './taskPersistence';
 import { REPEAT_KEYS } from '../repeat/normalize';
 import { applyTypes, recommendedTypes } from '../../Scripts/set-property-types.mjs';
 
 describe('Scripts/set-property-types.mjs', () => {
-	it('types every stored ttask_* key except archive history, and nothing else', () => {
+	it('types every stored ttask_* key, and nothing else', () => {
 		const stored = new Set<string>([
 			...Object.values(TASK_PERSISTENCE).map((entry) => entry.fmKey).filter((key): key is string => key !== null),
 			...Object.values(REPEAT_KEYS),
+			EXTRA_FM_KEYS.archiveHistory,
 		]);
 		expect(new Set(Object.keys(recommendedTypes()))).toEqual(stored);
 	});

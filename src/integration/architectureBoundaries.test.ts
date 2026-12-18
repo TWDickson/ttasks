@@ -63,6 +63,8 @@ describe('architecture boundaries', () => {
 	it('frontmatter-coercion utils stay pure and free of Obsidian imports', () => {
 		for (const relativePath of [
 			'src/utils/dateUtils.ts',
+			'src/utils/taskUpdates.ts',
+			'src/store/historyLines.ts',
 			'src/store/deriveBlocks.ts',
 			'src/store/schemaGuard.ts',
 			'src/store/checklistSync.ts',
@@ -239,7 +241,6 @@ describe('architecture boundaries', () => {
 			'src/utils/todayStore.ts': 1, // the midnight-rollover clock
 			'src/store/ReminderService.ts': 4, // the reminder poll
 			'src/store/archiveUtils.ts': 1, // injectable default
-			'src/store/ArchiveService.ts': 1, // archive-history timestamp
 			'src/integration/ScanEngine.ts': 1, // daily-note "yesterday" lookup
 			'src/modals/FocusUntilModal.ts': 2, // parses "focus until HH:MM" against now
 			'src/modals/ShareSyncModal.ts': 1, // export timestamp

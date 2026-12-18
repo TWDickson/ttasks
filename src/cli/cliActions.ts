@@ -32,6 +32,7 @@
  * write that's already true is a no-op reported as `"changed": false`, so an
  * agent can retry safely.
  */
+import { addTaskUpdate, appendToDescription, minuteStamp } from '../utils/taskUpdates';
 import type { RepeatRule } from '../repeat/types';
 import type { Task, TaskCreateInput } from '../types';
 import { addDaysLocal, isIsoDateString } from '../utils/dateUtils';
@@ -336,7 +337,10 @@ function readFields(params: CliParams, ctx: CliContext, task: Task | null): Fiel
 	const rewritten: Array<{ from: string; to: string }> = [];
 	const notesRaw = params.notes !== undefined ? (params.notes === 'true' ? '' : params.notes) : undefined;
 	const appendRaw = textParam(params, 'append-notes');
-	if (notesRaw !== undefined && appendRaw !== null) throw new CliArgumentError('give notes= (replace the body) or append-notes= (add to it), not both');
+	const updateRaw = textParam(params, 'add-update');
+	if ([notesRaw ?? null, appendRaw, updateRaw].filter((raw) => raw !== null).length > 1) {
+		throw new CliArgumentError('give one of notes= (replace the body), append-notes= (add to the description) or add-update= (a dated update)');
+	}
 	if (notesRaw !== undefined) {
 		const replaced = cliText(notesRaw, ctx);
 		notes = replaced.text.trim() ? replaced.text : '';
@@ -344,9 +348,13 @@ function readFields(params: CliParams, ctx: CliContext, task: Task | null): Fiel
 	}
 	if (appendRaw !== null) {
 		const appended = cliText(appendRaw, ctx);
-		const current = task?.notes ?? '';
-		notes = current.trim() ? `${current.trimEnd()}\n\n${appended.text}` : appended.text;
+		notes = appendToDescription(task?.notes ?? '', appended.text);
 		rewritten.push(...appended.rewritten);
+	}
+	if (updateRaw !== null) {
+		const added = cliText(updateRaw, ctx);
+		notes = addTaskUpdate(task?.notes ?? '', added.text, minuteStamp(new Date(ctx.now)));
+		rewritten.push(...added.rewritten);
 	}
 
 	return { scalars, parent, dependsOn, notes, rewritten };
@@ -688,7 +696,7 @@ export function planCreate(params: CliParams, ctx: CliContext, ref = 'new'): Wri
 // ── ttasks:update ─────────────────────────────────────────────────────────────
 
 /** The `update`-only forms of the field flags. */
-const UPDATE_ONLY_FLAGS = ['add-labels', 'remove-labels', 'add-depends-on', 'remove-depends-on', 'append-notes'] as const;
+const UPDATE_ONLY_FLAGS = ['add-labels', 'remove-labels', 'add-depends-on', 'remove-depends-on', 'append-notes', 'add-update'] as const;
 const UPDATE_FIELD_FLAGS: readonly string[] = [...FIELD_FLAG_NAMES, ...UPDATE_ONLY_FLAGS];
 
 /** One task's update plan, against `ctx` (which holds any earlier tasks of the batch as they will be). */
@@ -909,7 +917,8 @@ export const UPDATE_FLAGS: Record<string, FlagSpec> = {
 	'add-depends-on': { value: '<a,b>', description: 'Add dependencies (refuses a loop)' },
 	'remove-depends-on': { value: '<a,b>', description: 'Remove dependencies; an archived or missing task\'s hash works too' },
 	notes: { ...FIELD_FLAGS.notes, description: 'Replace the note body; \\n is a line break, task links are written bare' },
-	'append-notes': { value: '<text>', description: 'Add a paragraph to the note body (same rules as notes=)' },
+	'append-notes': { value: '<text>', description: 'Add a paragraph to the note\'s description (same rules as notes=)' },
+	'add-update': { value: '<text>', description: 'Add a dated update under "## Updates", newest first: what happened, as opposed to what the task is' },
 	'dry-run': DRY_RUN_FLAG,
 	format: FORMAT_FLAG('json|text'),
 };

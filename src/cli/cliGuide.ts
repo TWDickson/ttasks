@@ -101,7 +101,9 @@ export function buildRules(ctx: CliContext): Record<string, string> {
 			'remove-depends-on=). none clears a field. id= takes several tasks (id=a1b2c3,d4e5f6) on update and complete. For different changes at once, ' +
 			'put them in a JSON file and use ttasks:apply file=<path>: all are checked before any is written.',
 		notes:
-			'Note bodies (notes=, append-notes=) take \\n for a line break. Link to another task as [[id-slug|Name]], ' +
+			'To record what happened ("sent the files", "waiting on Leo"), use add-update= on ttasks:update: it stamps the ' +
+			'time and files it under ## Updates. Never write dated headings yourself. ' +
+			'Note text (notes=, append-notes=, add-update=) takes \\n for a line break. Link to another task as [[id-slug|Name]], ' +
 			'with no folder prefix; writes make any task link bare. Run ttasks:lint after a batch of writes ' +
 			'(ttasks:lint fix repairs link form).',
 		identity:

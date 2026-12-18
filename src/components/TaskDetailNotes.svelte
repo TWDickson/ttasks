@@ -2,12 +2,22 @@
 	import { Component } from 'obsidian';
 	import { onDestroy, onMount } from 'svelte';
 	import type { Task } from '../types';
+	import TaskUpdateItem from './TaskUpdateItem.svelte';
+	import { t } from '../i18n';
+	import { parseTaskUpdates } from '../utils/taskUpdates';
 
 	export let task: Task;
 	/** Obsidian's markdown renderer, bound to the app (MarkdownRenderer.render). */
 	export let renderMarkdown: (markdown: string, el: HTMLElement, sourcePath: string, component: Component) => Promise<void>;
 	/** Persists the notes; resolves to the body as written. */
 	export let onSaveNotes: (path: string, notes: string) => Promise<string>;
+
+	/** Adds a dated update to the note; resolves to the new body, or null when it wasn't written. */
+	export let onAddUpdate: (path: string, text: string) => Promise<string | null>;
+	export let today: string;
+
+	/** Updates listed before "Show all". */
+	const FEW = 3;
 
 	let notesMode: 'preview' | 'edit' = 'preview';
 	let notes = task.notes ?? '';
@@ -18,6 +28,14 @@
 	let previewRenderSeq = 0;
 	let pendingSaves = 0;
 	let saveTimer: ReturnType<typeof setTimeout> | null = null;
+	/** The last save started, so an update isn't added while it can still overwrite the note. */
+	let saving: Promise<void> = Promise.resolve();
+	let storeNotes = task.notes ?? '';
+	let draft = '';
+	let adding = false;
+	let showAll = false;
+	/** Text typed but not added, per task, so switching tasks neither loses nor misfiles it. */
+	const drafts = new Map<string, string>();
 
 	// Reset notes ONLY when a different task is shown. The task prop object is
 	// recreated on every store/vault event (including our own debounced save),
@@ -25,10 +43,20 @@
 	$: if (!task) {
 		notesTaskPath = null;
 	} else if (task.path !== notesTaskPath) {
+		if (notesTaskPath) drafts.set(notesTaskPath, draft);
+		draft = drafts.get(task.path) ?? '';
+		showAll = false;
 		notesTaskPath = task.path;
-		notes = task.notes ?? '';
+		notes = storeNotes = task.notes ?? '';
 		notesMode = 'preview';
+	} else if ((task.notes ?? '') !== storeNotes) {
+		// The note changed on disk. Follow it, unless there is typing to keep.
+		storeNotes = task.notes ?? '';
+		if (notesMode === 'preview' && !saveTimer && !pendingSaves && !adding) notes = storeNotes;
 	}
+
+	$: parsed = parseTaskUpdates(notes);
+	$: shown = showAll ? parsed.updates : parsed.updates.slice(0, FEW);
 
 	async function renderNotesPreview(markdown: string): Promise<void> {
 		if (!notesPreviewEl || !markdownComponent) return;
@@ -65,20 +93,55 @@
 	function saveNotesDebounced(nextNotes: string) {
 		const taskPath = task.path;
 		if (saveTimer) { clearTimeout(saveTimer); }
-		saveTimer = setTimeout(async () => {
+		saveTimer = setTimeout(() => {
 			saveTimer = null;
-			pendingSaves += 1;
-			try {
-				const savedNotes = await onSaveNotes(taskPath, nextNotes);
-				// Adopt the normalized saved text only if the user hasn't typed
-				// more in the meantime — never overwrite in-progress edits.
-				if (task?.path === taskPath && notes === nextNotes) {
-					notes = savedNotes;
-				}
-			} finally {
-				pendingSaves = Math.max(0, pendingSaves - 1);
-			}
+			saving = saveNow(taskPath, nextNotes);
 		}, 600);
+	}
+
+	async function saveNow(taskPath: string, nextNotes: string): Promise<void> {
+		pendingSaves += 1;
+		try {
+			const savedNotes = await onSaveNotes(taskPath, nextNotes);
+			// Adopt the normalized saved text only if the user hasn't typed
+			// more in the meantime — never overwrite in-progress edits.
+			if (task?.path === taskPath && notes === nextNotes) {
+				notes = savedNotes;
+			}
+		} finally {
+			pendingSaves = Math.max(0, pendingSaves - 1);
+		}
+	}
+
+	async function addUpdate(): Promise<void> {
+		const text = draft.trim();
+		if (!text || adding) return;
+		const taskPath = task.path;
+		adding = true;
+		try {
+			await saving;
+			if (saveTimer) {
+				clearTimeout(saveTimer);
+				saveTimer = null;
+				await saveNow(taskPath, notes);
+			}
+			const body = await onAddUpdate(taskPath, text);
+			if (body === null) return;
+			if (task?.path === taskPath) {
+				notes = body;
+				draft = '';
+			} else {
+				drafts.delete(taskPath);
+			}
+		} finally {
+			adding = false;
+		}
+	}
+
+	function onDraftKeydown(event: KeyboardEvent): void {
+		if (event.key !== 'Enter' || !(event.ctrlKey || event.metaKey)) return;
+		event.preventDefault();
+		void addUpdate();
 	}
 
 	onMount(() => {
@@ -97,7 +160,7 @@
 	});
 
 	$: if (notesPreviewEl && markdownComponent) {
-		scheduleNotesPreview(notes);
+		scheduleNotesPreview(parsed.description);
 	}
 </script>
 
@@ -124,6 +187,36 @@
 		<div class="tt-notes-preview" bind:this={notesPreviewEl} on:click={() => notesMode = 'edit'} role="button" tabindex="0"></div>
 	{/if}
 </div>
+
+<!-- Edit shows the whole body, updates included, so the list would repeat it. -->
+{#if notesMode === 'preview'}
+	<div class="tt-field-group tt-updates">
+		<span class="tt-label">{t('detail.updates')}</span>
+		<div class="tt-update-add">
+			<textarea
+				class="tt-update-draft"
+				rows="2"
+				bind:value={draft}
+				on:keydown={onDraftKeydown}
+				placeholder={t('detail.updatePlaceholder')}
+				aria-label={t('detail.addUpdate')}
+			></textarea>
+			<button type="button" class="tt-btn tt-btn-sm" disabled={adding || !draft.trim()} on:click={addUpdate}>{t('detail.addUpdate')}</button>
+		</div>
+		{#if shown.length}
+			<ul class="tt-update-list">
+				{#each shown as update}
+					<TaskUpdateItem {update} {today} {renderMarkdown} sourcePath={task.path} />
+				{/each}
+			</ul>
+		{/if}
+		{#if parsed.updates.length > FEW}
+			<button type="button" class="tt-btn tt-btn-sm tt-updates-more" on:click={() => showAll = !showAll}>
+				{showAll ? t('detail.showFewerUpdates') : t('detail.showAllUpdates', { count: parsed.updates.length })}
+			</button>
+		{/if}
+	</div>
+{/if}
 
 <style>
 	/* .tt-divider, .tt-label, .tt-field-group are plugin-global (styles.css). */
@@ -173,6 +266,39 @@
 		max-height: 320px;
 		overflow-y: auto;
 		caret-color: var(--caret-color, var(--interactive-accent));
+	}
+
+	.tt-updates {
+		align-items: stretch;
+		margin-top: var(--tt-space-3, 12px);
+	}
+
+	.tt-updates-more {
+		align-self: flex-start;
+	}
+
+	.tt-update-add {
+		display: flex;
+		align-items: flex-end;
+		gap: 8px;
+	}
+
+	.tt-update-draft {
+		flex: 1;
+		min-width: 0;
+		resize: vertical;
+		font-family: var(--font-text);
+		font-size: 0.88rem;
+		background: var(--background-modifier-form-field);
+	}
+
+	.tt-update-list {
+		list-style: none;
+		margin: 0;
+		padding: 0;
+		display: flex;
+		flex-direction: column;
+		gap: 10px;
 	}
 
 	.tt-notes:focus {
