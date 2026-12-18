@@ -58,10 +58,10 @@ describe('resolveCompletionStatus', () => {
 		expect(resolveCompletionStatus(['Active', 'Closed'], 'Missing')).toBe('Active');
 	});
 
-	it("falls back to 'Active' when statuses list is empty or null", () => {
-		expect(resolveCompletionStatus([], 'Completed')).toBe('Active');
-		expect(resolveCompletionStatus(null, 'Completed')).toBe('Active');
-		expect(resolveCompletionStatus(undefined, 'Completed')).toBe('Active');
+	it("falls back to the default first status when statuses list is empty or null", () => {
+		expect(resolveCompletionStatus([], 'Completed')).toBe('Planned');
+		expect(resolveCompletionStatus(null, 'Completed')).toBe('Planned');
+		expect(resolveCompletionStatus(undefined, 'Completed')).toBe('Planned');
 	});
 });
 

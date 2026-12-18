@@ -25,7 +25,7 @@ import { normalizeHolidayEntries } from './holidays';
 import { SHARE_PREAMBLE_PRESETS, mergePresetLibrary } from '../integration/sharePreamble';
 import type { SharePreamblePreset } from '../integration/sharePreamble';
 import { isPomodoroAlertSound } from '../integration/pomodoroSounds';
-export const DEFAULT_STATUSES = ['Active', 'In Progress', 'Future', 'Hold', 'Blocked', 'Cancelled', 'Completed'];
+export const DEFAULT_STATUSES = ['Planned', 'In Progress', 'Future', 'Hold', 'Blocked', 'Cancelled', 'Completed'];
 
 export const DEFAULT_REMINDERS_SETTINGS: RemindersSettings = {
 	enabled: true,
@@ -80,7 +80,7 @@ export const DEFAULT_SETTINGS: TTasksSettings = {
 	// comparing against THEME_SWATCHES. Every shipped status is pinned so none of them
 	// depend on the positional fallback in normalizeColorMap.
 	statusColors: {
-		Active: 'var(--color-cyan)',
+		Planned: 'var(--color-cyan)',
 		'In Progress': 'var(--color-blue)',
 		Future: 'var(--color-purple)',
 		Hold: 'var(--color-yellow)',
@@ -1106,7 +1106,8 @@ export function migrateLegacyStatusColors(colors: Record<string, string> | null 
 		}
 
 		const positional = LEGACY_POSITIONAL_STATUS_DEFAULTS[status];
-		const pinned = DEFAULT_SETTINGS.statusColors[status];
+		// `Active` was the default first status until it became `Planned` (0.2.18).
+		const pinned = DEFAULT_SETTINGS.statusColors[status === 'Active' ? 'Planned' : status];
 		if (positional && pinned && current === positional && pinned !== positional) {
 			result[status] = pinned;
 			converted.push(status);
@@ -1122,7 +1123,7 @@ export function resolveCompletionStatus(statuses: string[] | null | undefined, c
 	const valid = statuses ?? [];
 	if (completionStatus && valid.includes(completionStatus)) return completionStatus;
 	if (valid.includes('Completed')) return 'Completed';
-	return valid[0] ?? 'Active';
+	return valid[0] ?? DEFAULT_STATUSES[0];
 }
 
 export function resolveConfiguredStatus(statuses: string[] | null | undefined, configured: string | null | undefined, preferred: string): string {
@@ -1141,9 +1142,11 @@ export function resolveConfiguredStatus(statuses: string[] | null | undefined, c
  * status), but it is actively wrong for a status that drives derived state: a
  * vault with no "Hold" would resolve holdStatus to "Active" and then treat every
  * active task as an impediment, cascading a bogus Hold across the whole graph.
- * Empty string means "not configured", and `computeImpediments` skips it.
+ * Empty string means "not configured", and `computeImpediments` skips it. A blank
+ * that was *chosen* ("none" in settings) stays blank.
  */
 export function resolveOptionalStatus(statuses: string[] | null | undefined, configured: string | null | undefined, preferred: string): string {
+	if (configured === '') return '';
 	const valid = statuses ?? [];
 	if (configured && valid.includes(configured)) return configured;
 	if (valid.includes(preferred)) return preferred;
@@ -1159,7 +1162,7 @@ export function resolveCancelledStatus(statuses: string[] | null | undefined, co
 }
 
 export function resolveEmergencyStatus(statuses: string[] | null | undefined): string {
-	return statuses?.[0] ?? 'Active';
+	return statuses?.[0] ?? DEFAULT_STATUSES[0];
 }
 
 /**

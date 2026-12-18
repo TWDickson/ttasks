@@ -180,7 +180,8 @@ Free-form notes go here. The plugin renders all structured UI on top.
 - Wiki-links are stored with aliases (`[[path|Name]]`) so they read as human names
   in Obsidian's own link views and graph.
 - **Statuses, priorities, areas, and labels are configurable** in settings. The
-  defaults are Active / Future / In Progress / Hold / Blocked / Cancelled / Done.
+  defaults are Planned / In Progress / Future / Hold / Blocked / Cancelled / Completed.
+  *Planned* is work you intend to do; *Future* is someday, with nothing expected yet.
 
 ### Recommended property types
 

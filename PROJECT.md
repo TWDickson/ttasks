@@ -575,6 +575,9 @@ under section F):
   Decide how existing hand-written date headings are picked up. This pulls
   forward "Activity log on tasks" (section F); design them as one. Do it with
   the detail pane rework.
+  - **Direction agreed (Taylor, 2026-12-18);** next is the template. Proposed:
+    description on top, then `## Updates`, then one `### YYYY-MM-DD HH:MM`
+    heading per update, newest first, with free text under it.
   - **Requirement (Taylor):** a fallback for hand-altered notes. Proposed: the
     note is the source of truth and parsing is lenient; no recognised section
     means the whole body is description; unrecognised text under Updates is
@@ -595,20 +598,11 @@ under section F):
 - `[x]` **Low priority has two colours** — *(done 2026-12-08)* blue everywhere; the priority field's `optionColors` is `PRIORITY_COLORS` itself. — rows use blue (`PRIORITY_COLORS`,
   `src/constants.ts`), the detail-pane chip uses yellow (`optionColors`,
   `src/schema/taskFields.ts`). Pick one and have a single source.
-- `[ ]` **Write `Future` forward down the dependency chain** — *(feedback
-  2026-12-08)* setting A to Future in A → B → C should set B and C to Future.
-  Taylor thinks this one is **written**, unlike the virtual Hold / Blocked.
-  Today all three are derived only (`src/query/taskImpediment.ts`, "Future
-  upstream" badge). A Hold / Blocked dependency overrides Future.
-  - **Proposed rules, to confirm:** don't overwrite Done, Cancelled, Hold or
-    Blocked, or a task with a Hold / Blocked upstream; say how many tasks will
-    change before writing.
-  - **Open** ⚖: what happens when A leaves Future. A written status keeps no
-    memory of the old one (why the cascade is derived today). Suggested: offer
-    to move the still-Future downstream tasks back to the initial status,
-    skipping any with another Future upstream.
-  - Also open: In Progress downstream tasks, and a dependency added onto an
-    already-Future task.
+- `[x]` **`Future` down the dependency chain: derived, not written** —
+  *(Taylor, 2026-12-18, replacing the 2026-12-08 idea of writing it)* it works
+  like Hold and Blocked: tasks behind a Future one show "Future upstream" and
+  keep their own status, so clearing it leaves nothing to undo. That is how the
+  engine already behaves (`src/query/taskImpediment.ts`).
 - `[x]` **Every surface follows the engine's dates** — *(done 2026-12-08)*
   one helper, `effectiveDueDate` (`src/store/taskSchedule.ts`), now feeds the
   query engine, status-bar counts, reminders (a projected date carries no due
@@ -720,6 +714,10 @@ under section F):
     "Active" is the confusing one, since it means *not* started. Starting point
     for the session: rename Active to something like "To do", and let Inbox
     mean "not sorted yet", independent of status.
+  - **Active is now Planned** *(Taylor, 2026-12-18; on `main`, unreleased)*:
+    calmer than "To do". Planned = I intend to do this; Future = someday,
+    nothing expected. The default for new vaults; Taylor renames their own in
+    Settings (after 0.2.18, see HISTORY). Still open: Inbox as "not sorted yet".
   - Cancelled got a policy pointer ahead of this session (0.2.16): closed, not
     complete. See `isClosed`.
 - `[x]` **Stray "Status" tooltip** — *(done 2026-12-08)* cause: Obsidian shows any `aria-label` as a hover tooltip, and the chip group had `aria-label="Status"`. Groups are now named by their visible heading (`aria-labelledby`). — *(feedback screenshot 2026-12-08)* it pops
@@ -1039,8 +1037,9 @@ that N3's façade will later wrap.
   repairs in `ttasks:lint fix`. `ttasks:changes` waits for the activity-log
   design (Structured task updates).
 
-- `[ ]` **"— none —" doesn't stick for the Future status setting** — found
-  2026-12-17: `resolveOptionalStatus` falls back to the default name.
+- `[x]` **"none" sticks for the Future and Hold status settings** — *(2026-12-18;
+  on `main`, unreleased)* a chosen blank is kept instead of falling back to the
+  default name.
 
 - `[x]` **CLI-8 two write bugs from the field** — *(2026-11-06, 0.2.9 — released
   2026-11-10; the bug was re-reported on 0.2.8 because the fix sat unreleased)*

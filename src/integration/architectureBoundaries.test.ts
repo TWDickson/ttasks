@@ -82,6 +82,7 @@ describe('architecture boundaries', () => {
 			'src/utils/deviceStore.ts',
 			'src/utils/badgePalette.ts',
 			'src/settings/statusPolicy.ts',
+			'src/settings/applyRenames.ts',
 			'src/i18n/en.ts',
 			'src/i18n/index.ts',
 			'src/i18n/hardcodedWording.ts',

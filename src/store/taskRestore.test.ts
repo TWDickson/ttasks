@@ -18,7 +18,7 @@ function makeTask(overrides: Partial<Task> = {}): Task {
 
 describe('buildRestoreInput', () => {
 	it('clears completion state and resets status to Active', () => {
-		expect(buildRestoreInput()).toEqual({
+		expect(buildRestoreInput('Active')).toEqual({
 			status: 'Active',
 			is_complete: false,
 			is_cancelled: false,
@@ -28,7 +28,7 @@ describe('buildRestoreInput', () => {
 	});
 
 	it('clears blocked_reason to avoid stale block message after reopening', () => {
-		expect(buildRestoreInput().blocked_reason).toBe('');
+		expect(buildRestoreInput('Active').blocked_reason).toBe('');
 	});
 
 	it('resets status to the provided first configured status', () => {
@@ -58,7 +58,7 @@ describe('complete/uncomplete status cycle', () => {
 	});
 
 	it('restore produces Active status and clears completed date', () => {
-		const restored = buildRestoreInput();
+		const restored = buildRestoreInput('Active');
 		expect(restored.status).toBe('Active');
 		expect(restored.completed).toBeNull();
 		expect(restored.is_complete).toBe(false);
@@ -72,7 +72,7 @@ describe('complete/uncomplete status cycle', () => {
 		expect(step1.kind).toBe('updates');
 
 		// Step 2: restore (uncomplete)
-		const restored = buildRestoreInput();
+		const restored = buildRestoreInput('Active');
 		expect(restored.status).toBe('Active');
 
 		// Step 3: complete again (task is back to Active)

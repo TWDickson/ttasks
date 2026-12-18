@@ -1,6 +1,7 @@
 import { App, Notice, Setting, setIcon } from 'obsidian';
 import type TTasksPlugin from '../main';
 import { THEME_SWATCHES, getDefaultThemeColor } from './defaults';
+import { applyRenames } from './applyRenames';
 import { ValueMigrationModal } from './ValueMigrationModal';
 import {
 	createManagedListItem,
@@ -275,8 +276,6 @@ async function saveManagedList(params: SaveManagedListParams): Promise<void> {
 	const nextValues = validation.values;
 	const renameMappings = getRenameMappings(items);
 	const currentCompletionStatus = plugin.settings.completionStatus;
-	const currentFutureStatus = plugin.settings.futureStatus;
-	const currentCancelledStatus = plugin.settings.cancelledStatus;
 	const removedValues = previousValues.filter(
 		(value) => !nextValues.includes(value) && !Object.prototype.hasOwnProperty.call(renameMappings, value)
 	);
@@ -306,18 +305,7 @@ async function saveManagedList(params: SaveManagedListParams): Promise<void> {
 
 	config.applyValues(nextValues);
 	config.applyColors(validation.colors);
-	if (config.field === 'status') {
-		plugin.settings.completionStatus = renameMappings[currentCompletionStatus] ?? currentCompletionStatus;
-		// Follow a rename rather than letting normalization drop the pointer: an
-		// unresolvable futureStatus resolves to '' and silently switches the
-		// Future cascade off, which looks like the feature breaking.
-		if (currentFutureStatus) {
-			plugin.settings.futureStatus = renameMappings[currentFutureStatus] ?? currentFutureStatus;
-		}
-		if (currentCancelledStatus) {
-			plugin.settings.cancelledStatus = renameMappings[currentCancelledStatus] ?? currentCancelledStatus;
-		}
-	}
+	applyRenames(plugin.settings, config.field, renameMappings);
 	await plugin.saveSettings();
 
 	const allMappings: Record<string, string | null> = { ...renameMappings, ...removalMappings };

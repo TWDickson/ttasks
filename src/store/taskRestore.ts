@@ -5,7 +5,7 @@ import type { Task } from '../types';
  * Clears: is_complete, completed, blocked_reason
  * Sets: status to the first configured status (the user's "open" status).
  */
-export function buildRestoreInput(firstStatus: string = 'Active'): Partial<Task> {
+export function buildRestoreInput(firstStatus: string): Partial<Task> {
 	return {
 		status: firstStatus,
 		is_complete: false,

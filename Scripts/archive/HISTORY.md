@@ -12,6 +12,20 @@ Full detail for anything summarized here is recoverable from git.
 
 ---
 
+## 2026-12-18 — Active becomes Planned
+
+- **Why.** "Active" meant *not* started, and "To do" in a long list reads like a
+  debt. "Planned" pairs with Future, which is someday with nothing expected.
+- **Only the default changed.** A vault keeps its own list, so an existing one is
+  renamed in Settings, not by an update.
+- **A rename now reaches all of settings** (`settings/applyRenames.ts`). It used to
+  change the notes and three status pointers, and leave saved view filters, quick
+  actions, collapsed columns, capture defaults and the Share/Sync filter on the
+  old name, where they quietly matched nothing. A renamed area also lost "skip
+  weekends".
+- **Future stays derived.** Writing it down the chain was considered and dropped:
+  clearing the badge has to show each task's own status again.
+
 ## 2026-12-17 — Check-back dates, true completion dates, `ttasks:apply`
 
 From the work agent's report on 0.2.16.

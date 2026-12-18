@@ -21,7 +21,7 @@ describe('defaults.ts direct imports', () => {
 
 	it('exports DEFAULT_STATUSES as string array', () => {
 		expect(Array.isArray(DEFAULT_STATUSES)).toBe(true);
-		expect(DEFAULT_STATUSES).toContain('Active');
+		expect(DEFAULT_STATUSES[0]).toBe('Planned');
 		expect(DEFAULT_STATUSES).toContain('Completed');
 	});
 
@@ -272,7 +272,7 @@ describe('migrateLegacyStatusColors', () => {
 	it('moves positional-fallback leftovers onto the pinned defaults', () => {
 		const { colors, converted } = migrateLegacyStatusColors(legacyPositional);
 		expect(colors).toEqual({
-			Active: DEFAULT_SETTINGS.statusColors['Active'],
+			Active: DEFAULT_SETTINGS.statusColors['Planned'],
 			Future: DEFAULT_SETTINGS.statusColors['Future'],
 			Hold: DEFAULT_SETTINGS.statusColors['Hold'],
 		});
@@ -351,9 +351,9 @@ describe('resolveEmergencyStatus', () => {
 		expect(resolveEmergencyStatus(['Active', 'Done'])).toBe('Active');
 	});
 
-	it('falls back to Active for empty/null', () => {
-		expect(resolveEmergencyStatus([])).toBe('Active');
-		expect(resolveEmergencyStatus(null)).toBe('Active');
+	it('falls back to the default first status for empty/null', () => {
+		expect(resolveEmergencyStatus([])).toBe('Planned');
+		expect(resolveEmergencyStatus(null)).toBe('Planned');
 	});
 });
 

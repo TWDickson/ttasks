@@ -64,8 +64,8 @@ describe('buildStatusPolicy', () => {
 				quickActions: { holdStatus: '' },
 			});
 
-			// Blank falls through to the preferred default, which this vault has.
-			expect(policy.hold).toBe('Hold');
+			// Blank is "(none)" in settings: a choice, even though this vault has a Hold.
+			expect(policy.hold).toBeNull();
 		});
 
 		it('is null when both the configured and preferred names are missing', () => {
@@ -142,8 +142,8 @@ describe('buildStatusPolicy', () => {
 		it('survives absent settings', () => {
 			for (const policy of [buildStatusPolicy(null), buildStatusPolicy(undefined), buildStatusPolicy({})]) {
 				expect(policy.all).toEqual([]);
-				expect(policy.initial).toBe('Active');
-				expect(policy.completion).toBe('Active');
+				expect(policy.initial).toBe('Planned');
+				expect(policy.completion).toBe('Planned');
 				expect(policy.hold).toBeNull();
 				expect(policy.future).toBeNull();
 			}

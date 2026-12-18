@@ -27,10 +27,10 @@ export async function seedGraphTestData(deps: GraphSandboxSeederDeps): Promise<{
 
 	await deps.ensureFolder();
 
-	const statuses = deps.settings.statuses ?? ['Active'];
+	const statuses = deps.settings.statuses ?? ['Planned'];
 	const status = (preferred: string, fallbackIndex = 0): string => {
 		if (statuses.includes(preferred)) return preferred;
-		return statuses[fallbackIndex] ?? statuses[0] ?? 'Active';
+		return statuses[fallbackIndex] ?? statuses[0] ?? 'Planned';
 	};
 
 	const iso = (daysFromToday: number): string => {
@@ -41,7 +41,7 @@ export async function seedGraphTestData(deps: GraphSandboxSeederDeps): Promise<{
 		type: overrides.type,
 		name: overrides.name,
 		area: overrides.area ?? 'graph-sandbox',
-		status: overrides.status ?? status('Active'),
+		status: overrides.status ?? status('Planned'),
 		priority: overrides.priority ?? 'Medium',
 		labels: overrides.labels ?? [],
 		parent_task: overrides.parent_task ?? null,
@@ -77,7 +77,7 @@ export async function seedGraphTestData(deps: GraphSandboxSeederDeps): Promise<{
 		type: 'project',
 		name: '[GS] Data Reliability Program',
 		area: 'Data',
-		status: status('Active', 1),
+		status: status('Planned'),
 		priority: 'High',
 		start_date: iso(-6),
 		due_date: iso(24),
@@ -106,7 +106,7 @@ export async function seedGraphTestData(deps: GraphSandboxSeederDeps): Promise<{
 		type: 'task',
 		name: '[GS] Detail Panel Integration',
 		area: 'Product',
-		status: status('Active', 1),
+		status: status('Planned'),
 		priority: 'High',
 		labels: ['feature'],
 		parent_task: platformParent,
@@ -196,7 +196,7 @@ export async function seedGraphTestData(deps: GraphSandboxSeederDeps): Promise<{
 		type: 'task',
 		name: '[GS] Incident Follow-up A',
 		area: 'Operations',
-		status: status('Active', 1),
+		status: status('Planned'),
 		priority: 'Low',
 		labels: ['action'],
 		parent_task: platformParent,
@@ -210,7 +210,7 @@ export async function seedGraphTestData(deps: GraphSandboxSeederDeps): Promise<{
 		type: 'task',
 		name: '[GS] Incident Follow-up B',
 		area: 'Operations',
-		status: status('Active', 1),
+		status: status('Planned'),
 		priority: 'Low',
 		labels: ['action'],
 		parent_task: platformParent,
